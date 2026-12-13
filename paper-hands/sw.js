@@ -1,5 +1,5 @@
 // Offline support. Network first (so updates show up at once), cache as the fallback.
-const CACHE = 'paper-hands-v13';
+const CACHE = 'paper-hands-v14';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png',
@@ -37,12 +37,19 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  // An empty file from the host (a half-finished deploy) counts as a failure: keep the last good copy.
+  const cached = () => caches.match(e.request).then((hit) => hit || caches.match('index.html'));
   e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+    // By URL: a navigation Request can't be re-sent with new options.
+    fetch(e.request.url, { cache: 'no-cache' })
+      .then(async (res) => {
+        if (!res.ok) return res;
+        const body = await res.clone().arrayBuffer();
+        if (body.byteLength === 0) return (await caches.match(e.request)) || res;
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
         return res;
       })
-      .catch(() => caches.match(e.request).then((hit) => hit || caches.match('index.html'))),
+      .catch(cached),
   );
 });
