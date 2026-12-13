@@ -85,7 +85,7 @@ export function worldPush(s, id) {
     if (cr.phase === 'build' && hit) f += perTick(T.CRISIS_BUILD_G);
     else if (cr.phase === 'peak' && hit) d += T.CLASS[c.cls].kappa * T.CRISIS_PEAK_Z * (T.CLASS_TARGET[c.cls] / 0.6745);
     else if (cr.phase === 'crash') f -= ((hit ? cr.sDrop : 0) + c.beta * cr.mDrop) / (cr.len * DAY);
-    else if (cr.phase === 'recovery') f += c.beta * perTick(T.CRISIS_REC_MKT_G) + (hit ? perTick(T.CRISIS_REC_SEC_G) : 0);
+    else if (cr.phase === 'recovery') f += (c.beta * cr.mDrop * T.CRISIS_REC_SHARE) / (cr.len * DAY) + (hit ? perTick(T.CRISIS_REC_SEC_G) : 0);
   }
   return { f, d };
 }

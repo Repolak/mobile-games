@@ -178,6 +178,8 @@ function startEvening(s, weekend) {
 /** Morning → market. @param {State} s */
 export function openMarket(s) {
   const j = s.life.job;
+  // A day at home rests you, so being too sick to work heals instead of spiraling.
+  if (s.schedule === 'sick') s.life.health = clamp(s.life.health + T.SICK_HEAL);
   if (s.schedule === 'sick' && j) {
     j.sickUsed++;
     if (j.sickUsed > sickDays(s)) warn(s, 'Too many sick days.');

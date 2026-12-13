@@ -27,7 +27,7 @@ export const T = {
   // Market model (per tick, log). See DESIGN §3.
   MKT_SIGMA: 0.00394,
   SECTOR_SIGMA: 0.0022,
-  MKT_PERM: 0.85,
+  MKT_PERM: 0.3,
   SECTOR_PERM: 0.5,
   GAP_MKT: 0.0158,
   SHOCK_RATE: 0.2,
@@ -136,7 +136,8 @@ export const T = {
   CRISIS_START_WEEK: 1 / 52,
   CRISIS_LEN: { build: [20, 40], peak: [5, 10], crash: [5, 15], recovery: [40, 100] },
   CRISIS_BUILD_G: 0.6,
-  CRISIS_REC_MKT_G: 0.25,
+  /** Share of the crash's market drop won back over the recovery phase. */
+  CRISIS_REC_SHARE: 1,
   CRISIS_REC_SEC_G: 0.15,
   CRISIS_SECTOR_DROP: [0.3, 0.6],
   CRISIS_MKT_DROP: [0.15, 0.3],
@@ -237,6 +238,8 @@ export const T = {
   SLEEP_PARTNER: 5,
   SLEEP_CALM: 6,
   SICK_HEALTH: 30,
+  /** Health back from a day at home sick. */
+  SICK_HEAL: 5,
   REHIRE_DAYS: 365,
   REHIRE_ODDS: 0.8,
   DONATE_MIN: 1000000,
@@ -260,7 +263,9 @@ export const T = {
   INSOLVENT_WEEKS: 4,
   WIPE_EQUITY: 1000000,
   // Empire (DESIGN §14).
-  MANAGER_PAY: 500000,
+  /** A chain manager runs 3 locations and earns this share of their base profit (at least MANAGER_MIN). */
+  MANAGER_SHARE: 0.35,
+  MANAGER_MIN: 100000,
   CAT_ADOPT: 15000,
   CAT_FOOD: 6000,
   FUND_LEVEL: 25,

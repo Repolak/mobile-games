@@ -3,6 +3,7 @@
 import { drawHome } from './home.js';
 import { drawOffice } from './office.js';
 import { hearts } from './cat.js';
+import { sting } from '../sound.js';
 
 /** @typedef {import('../app.js').Ctx} Ctx */
 
@@ -47,7 +48,7 @@ export function sceneView(kind) {
     const x = ((e.clientX - r.left) / r.width) * 128;
     const y = ((e.clientY - r.top) / r.height) * 72;
     if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
-      ctx.dispatch({ type: 'cat', act: 'pet' });
+      if (ctx.dispatch({ type: 'cat', act: 'pet' }).ok) sting('purr');
       hearts(frame);
       draw();
     }

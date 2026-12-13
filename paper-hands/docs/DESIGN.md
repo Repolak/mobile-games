@@ -763,7 +763,7 @@ All empire screens live under the **Empire** tab. Weekly results post on Saturda
 | Restaurant | $900k | $40,000 | 25 | 2 businesses owned |
 - **Profit** per location per month = `base × quality × era mult × U(0.6, 1.4)` (− rent when commercial). Quality 0.8–1.3 by upgrade level (3 levels: 0%, +45%, +90%, as v1).
 - **New location**: costs `first × (1 + 0.05 × locations)` (HU11 −20%). Takes 8 weeks to open.
-- **Managers**: needed at 3+ locations, 1 per 3 locations; salary $5k/mo × CPI (HU9 −20%); skill 1–10 changes quality ±15%. Without enough managers, profit −30%.
+- **Managers**: needed at 3+ locations, 1 per 3 locations; salary 35% of the base profit of 3 locations (min $1k/mo) × CPI (HU9 −20%); skill 1–10 changes quality ±15%. Without enough managers, profit −30%.
 - **Weekly decision card** (once per month per chain): Expand / Upgrade quality / Cut costs (+15% profit for 6 months, −0.1 quality) / Cash out (sell at 3× yearly profit × U(0.8, 1.2)).
 - **IPO your chain** (HU23, ≥ 20 locations): it lists as a new ticker; true value = 12× yearly profit; you keep 60% of shares, get 40% × value in cash minus 7% fees. Dream "Ring the Bell".
 
@@ -1182,3 +1182,8 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M9b: short phones (≤ 760 px tall) get a compact HUD and Trade page (no chip sparklines, one-line stock header, smaller buttons) | Buy and Sell stay on screen on an iPhone SE |
 | 2026-12-13 | M9b: Me gains Records (Hall of Fame) and Settings (sound, new game); Legacy keeps the perks | Legacy page overflowed at 667 px |
 | 2026-12-13 | M9b: no pixel font; the system font stays | No font file to ship and test; numbers stay crisp |
+| 2026-12-13 | M10: stings and the cat's purr and meow are synthesized (`sting()` in `ui/sound.js`): moments (crash, level, dream, torch), the day summary (±20% day), the end of a run, a wedding or baby, and strong new setup alerts | §16.4, §17 |
+| 2026-12-13 | M10: tutorial is three short cards (tabs and swiping, your day, staying alive) and can be replayed from Me → Settings | Fits a 667 px screen |
+| 2026-12-13 | M10: a sick day at home heals 5 health. Health under 30 forced a sick day every day with no way back, so idle runs were fired and evicted 100% of the time | Breaks the death spiral |
+| 2026-12-13 | M10: chain managers earn 35% of the base profit of the 3 locations they run (min $1k/mo × CPI) instead of a flat $5k. A $5k manager made any vending route or small chain lose money | Hiring never sinks a small business |
+| 2026-12-13 | M10: market moves are 30% permanent (was 85%), so the index swings 2–3% a day but its long-run path is steady; the index fund's typical path grows at its g (no volatility drag); a crash's market drop is fully won back over the recovery | Index went −10% to −40% a year; buy-and-hold must be the steady road |

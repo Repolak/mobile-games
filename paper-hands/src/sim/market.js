@@ -95,15 +95,17 @@ export function permVarDaily(c) {
 /** Keyed by `defKey`. @type {Record<string, number>} */
 const DRIFT_CACHE = {};
 /**
- * Daily drift of the log true value: ln(1+g)/252 minus half the daily variance, so the
- * average (arithmetic) yearly return is g, however wild the stock is.
+ * Daily drift of the log true value. Stocks: ln(1+g)/252 minus half the daily variance, so the
+ * average (arithmetic) yearly return is g, however wild the stock is (the typical path is lower).
+ * The index fund: no drag, so its typical path grows at g: buy-and-hold is the steady road.
  * @param {TickerDef} c
  */
 export function dailyDrift(c) {
   const key = defKey(c);
   if (DRIFT_CACHE[key] === undefined) {
     const regimeDrift = c.beta * T.MKT_PERM * REG_STATS.drift * T.MARKET_TICKS;
-    DRIFT_CACHE[key] = Math.log(1 + c.g) / 252 - 0.5 * permVarDaily(c) - regimeDrift;
+    const drag = c.cls === 'index' ? 0 : 0.5 * permVarDaily(c);
+    DRIFT_CACHE[key] = Math.log(1 + c.g) / 252 - drag - regimeDrift;
   }
   return DRIFT_CACHE[key];
 }

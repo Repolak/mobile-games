@@ -24,6 +24,7 @@ const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const [s0, s1] = arg('seeds', '1-20').split('-').map(Number);
 const years = Number(arg('years', '5'));
+const trace = args.includes('--trace');
 const botNames = arg('bots', 'idle,buyhold,random,momentum,fade,yolo,career,gambler,options,fadeopt,pennydip,pennynews').split(',');
 
 /** @param {State} s @param {string} sym @param {'buy'|'sell'} side @param {number} qty */
@@ -63,9 +64,13 @@ const BOTS = {
         const b = { vending: 800000, cafe: 6000000, laundromat: 18000000, gym: 40000000, carwash: 45000000, restaurant: 90000000 }[id];
         if (!E.chains.some((x) => x.id === id) && s.bank > b * s.world.cpi + buf) applyCommand(s, { type: 'chain', act: 'buy', id });
       }
+      // Save for the next business first; grow the ones you own with what is left over.
+      const PRICE = { vending: 800000, cafe: 6000000, laundromat: 18000000, gym: 40000000, carwash: 45000000, restaurant: 90000000 };
+      const next = Object.entries(PRICE).find(([id]) => !E.chains.some((x) => x.id === id));
+      const keep = next ? next[1] * s.world.cpi * 0.6 : 0;
       for (const x of E.chains) {
         while (x.managers.length < Math.ceil(x.locations / 3) && x.locations >= 3) if (!applyCommand(s, { type: 'chain', act: 'hire', id: x.id }).ok) break;
-        if (s.bank > 3000000) applyCommand(s, { type: 'chain', act: x.level < 3 ? 'upgrade' : 'expand', id: x.id });
+        if (s.bank > keep + 3000000) applyCommand(s, { type: 'chain', act: x.locations < 3 || x.level >= 2 ? 'expand' : 'upgrade', id: x.id });
       }
       if (!f.homes.length && s.bank > 4500000 && f.credit >= 640) {
         if (applyCommand(s, { type: 'home', act: 'buy', id: 'condo', loan: true }).ok) applyCommand(s, { type: 'home', act: 'live', id: 'condo' });
@@ -234,7 +239,7 @@ function evening(s, b, r) {
     if (guard <= 2) b.evening?.(s, r);
     if (!l.job && s.appliedDay !== s.day) applyCommand(s, { type: 'apply', career: 'office' });
     const own = b.act?.(s);
-    const id = l.stress > 55 && l.energy >= 15 ? 'gym' : l.energy < 45 ? 'rest' : own && l.energy >= 30 ? own : 'study';
+    const id = (l.stress > 55 || l.health < 45) && l.energy >= 15 ? 'gym' : l.energy < 45 ? 'rest' : own && l.energy >= 30 ? own : 'study';
     if (!applyCommand(s, { type: 'action', id }).ok) applyCommand(s, { type: 'sleep' });
   }
 }
@@ -246,11 +251,24 @@ function play(bot, seed) {
   const b = BOTS[bot];
   const days = Math.min(T.RUN_DAYS, years * 365);
   const mkt0 = s.tickers.MKT.px;
+  /** @type {Record<string, number>} */
+  const ledger = {};
   while (s.phase !== 'over' && s.day < days) {
+    if (trace && s.phase === 'morning' && s.day % 182 === 0) {
+      const j = s.life.job;
+      console.log(`  ${bot} s${seed} d${s.day}: net ${usd(netWorth(s))} bank ${usd(s.bank)} loans ${usd(s.fin.loans.reduce((a, l) => a + l.bal, 0))} job ${j ? `${j.career} L${j.level}` : '-'} health ${Math.round(s.life.health)} chains ${s.empire.chains.map((c) => `${c.id}×${c.locations} L${c.level} ${usd(c.last || 0)}`).join(', ') || '-'} homes ${s.fin.homes.length}`);
+    }
     if (s.phase === 'morning') { b.morning?.(s, r); applyCommand(s, { type: 'openMarket' }); }
     while (s.phase === 'market') { b.tick?.(s, r); advanceTick(s); }
     evening(s, b, r);
+    if (trace) {
+      for (const x of s.today.bills) ledger[x.label.replace(/[:\d].*$/, '')] = (ledger[x.label.replace(/[:\d].*$/, '')] || 0) - x.amt;
+      for (const x of s.today.income) ledger[x.label.replace(/[:\d].*$/, '')] = (ledger[x.label.replace(/[:\d].*$/, '')] || 0) + x.amt;
+    }
     if (s.phase === 'summary') applyCommand(s, { type: 'nextDay' });
+  }
+  if (trace) {
+    console.log(Object.entries(ledger).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 18).map(([k, v]) => `    ${k.padEnd(28)} ${usd(v)}`).join('\n'));
   }
   const mktRet = Math.pow(s.tickers.MKT.px / mkt0, 1 / years) - 1;
   return { net: netWorth(s), over: s.over ? s.over.reason : '', skill: skillLevel(s), fired: !s.life.job, mktRet, burn: s.life.burnouts.length };

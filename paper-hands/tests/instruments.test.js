@@ -226,7 +226,7 @@ test('options v2: three expiries, writing needs NV12 and cover, spreads need NV8
 
 test('brackets (NV2): stop and target cancel each other and only close what you hold', async () => {
   const { checkOrders } = await import('../src/sim/orders.js');
-  const s = trader(13, 4, 1000000);
+  const s = trader(13, 4, 3000000);
   const px = s.tickers.NOVA.px;
   const cmd = { type: 'order', sym: 'NOVA', side: 'buy', kind: 'market', qty: 50, stop: Math.round(px * 0.9), target: Math.round(px * 1.1) };
   assert.match(String(applyCommand(s, /** @type {any} */ (cmd)).error), /Brackets/);

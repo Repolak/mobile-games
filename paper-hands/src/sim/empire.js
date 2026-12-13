@@ -230,8 +230,17 @@ export function chainProfit(s, c) {
   const cut = s.day < c.cutUntil ? 1.15 : 1;
   return Math.round(cpx(s, d.profit) * c.locations * quality * eraMult * short * cut * (s.nodes.HU6 ? 1.15 : 1) * mogul(s));
 }
-/** Monthly manager pay: $5k × CPI each (Manager HU9 −20%). @param {State} s @param {Chain} c */
-export const managerPay = (s, c) => Math.round(c.managers.length * cpx(s, T.MANAGER_PAY) * (s.nodes.HU9 ? 0.8 : 1));
+/**
+ * One manager's monthly wage: 35% of the base profit of the 3 locations they run (at least $1k),
+ * × CPI (Manager HU9 −20%). Scales with the business so hiring never sinks a small chain.
+ * @param {State} s @param {Chain} c
+ */
+export function managerWage(s, c) {
+  const d = chainDef(c.id);
+  return Math.round(cpx(s, Math.max(T.MANAGER_MIN, (d ? d.profit : 0) * 3 * T.MANAGER_SHARE)) * (s.nodes.HU9 ? 0.8 : 1));
+}
+/** Monthly pay for all of a chain's managers. @param {State} s @param {Chain} c */
+export const managerPay = (s, c) => c.managers.length * managerWage(s, c);
 
 /** Make a manager or trader: name, skill 1–10. @param {State} s */
 export function person(s) {

@@ -99,6 +99,7 @@ export function meScreen() {
         else if (a === 'perk') { const e = buyPerk(v); if (e) ctx.toast(e, 'bad'); keys.fill(''); }
         else if (a === 'refund') { refundPerks(); keys.fill(''); }
         else if (a === 'sound') { setMuted(!isMuted()); keys.fill(''); }
+        else if (a === 'tutorial') { ctx.ui.tutDone = false; ctx.saveUi(); }
         else if (a === 'newgame') ctx.confirm('Start a new run? This one is lost.', () => ctx.newGame());
         else if (a === 'hpage') { hallPage = Math.max(0, hallPage + Number(v)); keys.fill(''); }
         else if (a === 'respec') {
@@ -258,6 +259,7 @@ function hallHtml(page, setPage) {
 function settingsHtml(S) {
   return `<div class="me-legacy">
     <div class="panel row"><span><b>Sound</b><br><span class="small muted">Blips and stings</span></span><button data-act="sound">${isMuted() ? 'Off' : 'On'}</button></div>
+    <div class="panel row"><span><b>Tutorial</b><br><span class="small muted">The three welcome cards</span></span><button data-act="tutorial">Show</button></div>
     <div class="panel row"><span><b>New game</b><br><span class="small muted">Ends this run (seed ${S.seed}).</span></span><button data-act="newgame">Start over</button></div>
     <p class="small muted">Saves itself after every change. Add to Home Screen from Safari's Share menu to play full screen.</p>
   </div>`;

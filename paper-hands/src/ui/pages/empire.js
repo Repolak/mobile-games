@@ -5,7 +5,7 @@ import { SECTORS } from '../../content/tickers.js';
 import { cpx } from '../../sim/progression.js';
 import { loanRate } from '../../sim/finance.js';
 import {
-  reType, reNeed, chainDef, unitsOwned, expandCost, upgradeCost, managersNeeded, chainProfit, managerPay,
+  reType, reNeed, chainDef, unitsOwned, expandCost, upgradeCost, managersNeeded, chainProfit, managerPay, managerWage,
   officeRent, seats, empireValue, empireFlow,
 } from '../../sim/empire.js';
 import { ownPct, stakeOf, controlAt, fundWhy, fundStake, yourAlloc } from '../../sim/capital.js';
@@ -139,7 +139,7 @@ export const EMPIRE_PAGES = [
           <p class="small muted">${c.locations} loc${c.opening.length ? ` (+${c.opening.length})` : ''} · quality ${c.level}/3 · last ${c.last ? signed(c.last) : '—'}${need ? ` · <span class="${c.managers.length < need ? 'down' : ''}">managers ${c.managers.length}/${need}</span>` : ''}</p>
           <div class="seg"><button data-act="cact:${c.id}:expand" ${done || full || ex > S.bank ? 'disabled' : ''}>${full ? 'Max' : `+1 ${usdShort(ex)}`}</button><button data-act="cact:${c.id}:upgrade" ${done || !up || up > S.bank ? 'disabled' : ''}>${up ? `Up ${usdShort(up)}` : 'Top'}</button>
             <button data-act="cact:${c.id}:cut" ${done ? 'disabled' : ''}>Cut</button><button data-act="cact:${c.id}:cashout" ${done ? 'disabled' : ''}>Sell</button></div>
-          ${need || c.managers.length ? `<div class="seg"><button data-act="chire:${c.id}">Hire manager</button>${c.managers.length ? `<button data-act="cfire:${c.id}:${c.managers.length - 1}">Fire ${esc(c.managers[c.managers.length - 1].name.split(' ')[0])}</button>` : ''}${S.nodes.HU23 && c.locations >= 20 ? `<button data-act="cact:${c.id}:ipo">IPO</button>` : ''}</div>` : ''}</div>`;
+          ${need || c.managers.length ? `<div class="seg"><button data-act="chire:${c.id}">Hire ${usdShort(managerWage(S, c))}/mo</button>${c.managers.length ? `<button data-act="cfire:${c.id}:${c.managers.length - 1}">Fire ${esc(c.managers[c.managers.length - 1].name.split(' ')[0])}</button>` : ''}${S.nodes.HU23 && c.locations >= 20 ? `<button data-act="cact:${c.id}:ipo">IPO</button>` : ''}</div>` : ''}</div>`;
       });
       const shop = CHAINS.filter((d) => !e.chains.some((c) => c.id === d.id)).map((d) => {
         const price = Math.round(cpx(S, d.first) * (S.nodes.HU8 ? 0.95 : 1));

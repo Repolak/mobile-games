@@ -15,7 +15,7 @@ import { bankRun, readLegacy, takePerks } from './legacy.js';
 import { fmtDate, tickTime, dateOf } from '../sim/clock.js';
 import { usd, usdShort, signed, dir, esc } from './fmt.js';
 import { $, onTap, setHtml, setText, bar } from './dom.js';
-import { blip, unlockAudio } from './sound.js';
+import { blip, sting, unlockAudio } from './sound.js';
 import { updateTrade, closeTrade } from './tradeSheet.js';
 import { momentHtml } from './moments.js';
 import { updateOptions, closeOptions, optionsOpen } from './optSheet.js';
@@ -163,6 +163,7 @@ export function start() {
     const on = !!c && c.keys >= 0 && ctx.S.phase === 'market';
     if (shooEl.hidden === !on) return;
     shooEl.hidden = !on;
+    if (on) sting('meow');
     if (on && c) shooEl.textContent = `🐈 Lift ${c.name} off the keyboard!`;
   }
 
@@ -291,8 +292,13 @@ export function start() {
   }
 
   /** @param {string} before */
+  let alertAt = -1;
   function afterTicks(before) {
     ctx.rev++;
+    // Two soft pings when a strong new setup shows up (once per batch).
+    const top = ctx.S.alerts.filter((x) => x.at > alertAt && x.p >= 0.6);
+    if (top.length && alertAt >= 0) sting('alert');
+    if (ctx.S.alerts.length) alertAt = Math.max(alertAt, ...ctx.S.alerts.map((x) => x.at));
     drainMsgs();
     if (ctx.S.phase !== before) onPhase(before);
   }
@@ -307,9 +313,36 @@ export function start() {
     if (S.phase === 'over') saveBest();
   }
 
+  // ---------- stings (DESIGN §17) ----------
+  /** One sting per modal: moments, the day summary and the end of a run. @param {string} key */
+  function playSting(key) {
+    const S = ctx.S;
+    const [kind, , mk] = key.split(':');
+    if (kind === 'moment') {
+      const m = { crash: 'crash', flash: 'crash', level: 'level', dream: 'dream', torch: 'life' }[S.moments[0]?.kind || mk];
+      if (m) sting(/** @type {any} */ (m));
+    } else if (kind === 'over') sting(S.over && S.over.reason !== 'retired' && S.over.reason !== 'done' ? 'bankrupt' : 'life');
+    else if (kind === 'summary') {
+      const eq0 = S.today.eq0;
+      const pnl = equity(S) - eq0 + S.today.xferOut;
+      if (eq0 > 50000 && pnl >= eq0 * 0.2) sting('win');
+      else if (eq0 > 50000 && pnl <= -eq0 * 0.2) sting('loss');
+    }
+  }
+  // Life stings: a wedding or a new baby.
+  /** @type {[number, number, number]|null} */ let lifeWas = null;
+  function lifeSting() {
+    const S = ctx.S;
+    /** @type {[number, number, number]} */
+    const now = [S.dynasty.gen, S.social.partner?.stage === 'married' ? 1 : 0, S.family.kids.length];
+    if (lifeWas && now[0] === lifeWas[0] && (now[1] > lifeWas[1] || now[2] > lifeWas[2])) sting('life');
+    lifeWas = now;
+  }
+
   // ---------- modals ----------
   const modalEl = $('modal');
   let modalKey = '';
+  let tutStep = 0;
   function wantedModal() {
     const S = ctx.S;
     if (ui.confirm) return 'confirm';
@@ -327,6 +360,7 @@ export function start() {
     modalKey = key;
     if (!key) { modalEl.hidden = true; modalEl.innerHTML = ''; return; }
     const kind = key.split(':')[0];
+    playSting(key);
     modalEl.innerHTML = `<div class="modal-card ${kind}" role="dialog"><div class="grabber"></div>${modalHtml(kind)}</div>`;
     modalEl.hidden = false;
     const card = /** @type {HTMLElement} */ (modalEl.firstElementChild);
@@ -335,7 +369,10 @@ export function start() {
   onTap(modalEl, (act) => {
     const [a, v] = act.split(':');
     const S = ctx.S;
-    if (a === 'tut') { ui.tutDone = true; ctx.saveUi(); }
+    if (a === 'tut') {
+      if (v === 'next') { tutStep++; modalKey = ''; }
+      else { ui.tutDone = true; tutStep = 0; ctx.saveUi(); }
+    }
     else if (a === 'choice') ctx.dispatch({ type: 'event', choice: Number(v) });
     else if (a === 'next') ctx.dispatch({ type: 'nextDay' });
     else if (a === 'sched') { ctx.dispatch({ type: 'schedule', value: v }); }
@@ -356,17 +393,24 @@ export function start() {
       return `<p>${esc(ui.confirm.text)}</p><div class="seg two"><button data-act="no">Cancel</button><button data-act="yes" class="btn-amber">Yes</button></div>`;
     }
     if (kind === 'tut') {
-      return `<h2>Paper Hands</h2>
-        <p>You're 22 with ${usdShort(T.START_BANK + T.START_BROKER)} to your name, a day job and rent to pay. Get rich, raise a family, pass it on. Going broke ends the run.</p>
-        <ul class="tut">
-          <li><b>Your job runs during market hours.</b> Trade freely at lunch. Trading at your desk risks a warning. Three and you're fired.</li>
-          <li><b>The City tab</b> has other jobs (night shifts free your days), school, the casino and dating.</li>
-          <li><b>The Money tab</b> has savings, loans, cars, homes and businesses. Trading is one way to get rich, not the only one.</li>
-          <li><b>Limit and stop orders</b> fill on their own, even while you work. Set them in the morning.</li>
-          <li><b>Rent comes out of your bank,</b> not your broker account. Transfers take a day.</li>
-          <li><b>Watch your stress.</b> Losing money stresses you out. Hit 100 and you burn out.</li>
-        </ul>
-        <button class="wide big btn-buy" data-act="tut">Let's go</button>`;
+      const steps = [
+        ['Paper Hands', `You're 22 with ${usdShort(T.START_BANK + T.START_BROKER)}, a day job and rent to pay. Get rich, raise a family, pass it on. Going broke ends the run.`,
+          ['<b>Swipe sideways</b> on any tab for more pages. The dots show where you are.', '<b>Five tabs:</b> Market, Money, Empire, Life, Me.']],
+        ['Your day', 'Each day has a morning, the market, and an evening.',
+          ['<b>Your job runs during market hours.</b> Trade freely at lunch. Trading at your desk risks a warning; three and you are fired.',
+            '<b>Limit and stop orders</b> fill on their own, even while you work. Set them in the morning.',
+            '<b>Evenings</b> (Life → Tonight): study, gym, dates, side gigs, the casino. One thing on weeknights, more on weekends.']],
+        ['Stay alive', 'Money and health both matter.',
+          ['<b>Rent comes out of your bank,</b> not your broker. Transfers (Money → Transfer) take a day.',
+            '<b>Watch your stress.</b> Losses stress you out. Hit 100 and you burn out.',
+            '<b>Trading is one way up.</b> Better jobs (Life → Job), homes and businesses (Empire) work too.']],
+      ];
+      const i = Math.min(tutStep, steps.length - 1);
+      const [h, p, li] = steps[i];
+      const last = i === steps.length - 1;
+      return `<h2>${h}</h2><p>${p}</p><ul class="tut">${li.map((x) => `<li>${x}</li>`).join('')}</ul>
+        <div class="row small muted"><span>${i + 1} of ${steps.length}</span>${last ? '' : '<button class="link" data-act="tut:skip">Skip</button>'}</div>
+        <button class="wide big btn-buy" data-act="tut:${last ? 'skip' : 'next'}">${last ? "Let's go" : 'Next'}</button>`;
     }
     if (kind === 'event') {
       const e = S.pendingEvent && eventDef(S.pendingEvent.id);
@@ -480,6 +524,7 @@ export function start() {
     renderHud();
     renderPhaseBar();
     renderShoo();
+    lifeSting();
     if (cur) cur.update(ctx);
     if (ui.sheet) updateTrade(ctx);
     if (optionsOpen()) updateOptions(ctx);
