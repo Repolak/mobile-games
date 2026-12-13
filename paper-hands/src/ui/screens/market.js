@@ -14,6 +14,8 @@ import { usd, pct, signed, dir, esc } from '../fmt.js';
 import { onTap, setHtml } from '../dom.js';
 import { openTrade } from '../tradeSheet.js';
 import { openOptions } from '../optSheet.js';
+import { ALL_IN_LEV } from '../../sim/plays.js';
+import { dateOf } from '../../sim/clock.js';
 
 /** @typedef {import('../app.js').Ctx} Ctx */
 
@@ -39,6 +41,7 @@ export function watchIds(ctx) {
 export function marketScreen() {
   /** @type {HTMLElement} */ let chips;
   /** @type {HTMLElement} */ let optBtn;
+  /** @type {HTMLElement} */ let allInBtn;
   /** @type {HTMLElement} */ let head;
   /** @type {HTMLElement} */ let tfEl;
   /** @type {HTMLCanvasElement} */ let cv;
@@ -78,9 +81,10 @@ export function marketScreen() {
           <button id="m-sell" data-act="sell" class="btn-sell big"></button>
         </div>
         <div id="m-note" class="note center"></div>
-        <div class="mrow"><button class="linkbtn" data-act="order">Limit / stop…</button><button class="linkbtn" id="m-opt" data-act="opts">Options…</button></div>`;
+        <div class="mrow"><button class="linkbtn" data-act="order">Limit / stop…</button><button class="linkbtn" id="m-opt" data-act="opts">Options…</button><button class="linkbtn amber" id="m-allin" data-act="allin" hidden>All In</button></div>`;
       chips = /** @type {HTMLElement} */ (root.querySelector('#m-chips'));
       optBtn = /** @type {HTMLElement} */ (root.querySelector('#m-opt'));
+      allInBtn = /** @type {HTMLElement} */ (root.querySelector('#m-allin'));
       head = /** @type {HTMLElement} */ (root.querySelector('#m-head'));
       tfEl = /** @type {HTMLElement} */ (root.querySelector('#m-tf'));
       ovEl = /** @type {HTMLElement} */ (root.querySelector('#m-ov'));
@@ -111,6 +115,10 @@ export function marketScreen() {
           } else { ctx.ui.ov[v] = on; ctx.saveUi(); lastKey = ''; }
         }
         else if (a === 'order') openTrade(ctx, ctx.ui.sym, 'buy');
+        else if (a === 'allin') {
+          const sym = ctx.ui.sym;
+          ctx.confirm(`Go ALL IN on ${sym}? You buy ${ALL_IN_LEV}× your account. No margin call today, but at 4:00 normal margin rules sell it. Once per game year.`, () => ctx.dispatch({ type: 'allin', sym, side: 'buy' }));
+        }
         else if (a === 'opts') {
           if (!has(ctx.S, T.OPT_SKILL)) ctx.toast(`Options unlock at level ${T.OPT_SKILL}`, 'bad');
           else if (!optionIds(ctx.S).includes(ctx.ui.sym)) ctx.toast('No options on this one. Try a regular stock or MKT.', 'bad');
@@ -223,6 +231,7 @@ export function marketScreen() {
       if (!fut) setHtml(sellEl, q <= 0 && !S.marginOn ? 'Sell<small>Nothing to sell</small>'
         : `Sell ${sellQty}${q > 0 && sellQty === q ? ' (all)' : ''}<small class="num">${usd(sellQty * qq.bid)}</small>`);
       optBtn.hidden = !optionIds(S).includes(sym);
+      allInBtn.hidden = !S.nodes.NV21 || c.cls === 'fut' || S.phase !== 'market' || (S.allIn?.year === dateOf(S.day).year);
       buyEl.toggleAttribute('disabled', !live);
       sellEl.toggleAttribute('disabled', !live || (!fut && q <= 0 && !S.marginOn));
       const note = night ? (S.nightTrade === S.day || S.nodes.NV23 ? 'Night trading is open.' : 'Night trading: your first trade tonight uses 1 evening slot.')

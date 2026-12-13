@@ -42,7 +42,7 @@ import { cityScreen } from './screens/city.js';
  * @property {boolean} paused
  * @property {number} morningSeen day whose morning card was closed
  * @property {boolean} tutDone
- * @property {{sym:string, side:'buy'|'sell', kind:string, qty:string, price:string}|null} sheet
+ * @property {{sym:string, side:'buy'|'sell', kind:string, qty:string, price:string, stop?:string, target?:string}|null} sheet
  * @property {{text:string, yes:()=>void}|null} confirm
  */
 /**

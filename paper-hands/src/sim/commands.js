@@ -2,7 +2,7 @@
 /** Every player action goes through applyCommand. */
 import { T } from './tuning.js';
 import { HOUSING, FOOD, UPGRADES } from '../content/life.js';
-import { execute } from './orders.js';
+import { execute, bracketLegs } from './orders.js';
 import { equity, maintenance, shortMV, netWorth, futMargin } from './portfolio.js';
 import { skillLevel, buyNode, respec, cpi } from './progression.js';
 import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd } from './life.js';
@@ -15,13 +15,14 @@ import { partnerAct } from './people.js';
 import { buyOption, sellOption, writeOption, buySpread, optReserve } from './options.js';
 import { listed, allHours } from './listings.js';
 import { requestIpo } from './corporate.js';
+import { allIn, hedge } from './plays.js';
 
 /** @typedef {import('./state.js').State} State */
 
 /**
  * @typedef {{type:'schedule', value:string}
  *  | {type:'openMarket'}
- *  | {type:'order', sym:string, side:'buy'|'sell', kind:'market'|'limit'|'stop', qty:number, price?:number}
+ *  | {type:'order', sym:string, side:'buy'|'sell', kind:'market'|'limit'|'stop', qty:number, price?:number, stop?:number, target?:number}
  *  | {type:'cancel', id:number}
  *  | {type:'transfer', amt:number, to:'bank'|'broker'}
  *  | {type:'action', id:string}
@@ -42,7 +43,7 @@ import { requestIpo } from './corporate.js';
  *  | {type:'opt', act:'spread', sym:string, kind:'call'|'put', strike:number, sell:number, exp:number, qty:number}
  *  | {type:'opt', act:'sell', id:number, qty:number}
  *  | {type:'node', id:string} | {type:'respec'}
- *  | {type:'ipo', id:string, amt:number}} Command
+ *  | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
  */
 
 /** @param {unknown} n */
@@ -91,6 +92,17 @@ function run(s, c) {
         const a = access(s);
         if (a.mode === 'no') return a.why;
       }
+      const br = c.stop || c.target ? { stop: c.stop || 0, target: c.target || 0 } : null;
+      if (br) {
+        if (!s.nodes.NV2) return 'Brackets need the Brackets node (Nerve tree)';
+        if (s.defs[c.sym].cls === 'fut') return 'No brackets on futures';
+        if (!Number.isInteger(br.stop) || !Number.isInteger(br.target) || br.stop < 0 || br.target < 0) return 'Enter prices';
+        const ref = c.kind === 'market' ? s.tickers[c.sym].px : /** @type {number} */ (c.price);
+        const up = c.side === 'buy';
+        if (br.stop && (up ? br.stop >= ref : br.stop <= ref)) return up ? 'Stop must be below the price' : 'Stop must be above the price';
+        if (br.target && (up ? br.target <= ref : br.target >= ref)) return up ? 'Target must be above the price' : 'Target must be below the price';
+        if (s.orders.length >= 18) return 'Too many open orders';
+      }
       if (c.kind === 'market') {
         if (s.phase !== 'market' && !night) return 'Market is closed. Use a limit or stop order.';
         if (night && s.nightTrade !== s.day && !s.nodes.NV23) {
@@ -99,13 +111,14 @@ function run(s, c) {
         }
         const e = execute(s, c.sym, c.side, c.qty);
         if (e) return e;
+        if (br) { s.orders.push(...bracketLegs(s, c.sym, c.side, c.qty, br.stop, br.target)); msg(s, 'info', 'Bracket set'); }
         if (night && s.nightTrade !== s.day) { if (!s.nodes.NV23) s.slots--; s.nightTrade = s.day; }
         if (!night) sneakCheck(s);
         return null;
       }
       if (!isPosInt(c.price)) return 'Enter a price';
       if (s.orders.length >= 20) return 'Too many open orders';
-      s.orders.push({ id: s.nextId++, sym: c.sym, side: c.side, type: c.kind, qty: c.qty, price: /** @type {number} */ (c.price) });
+      s.orders.push({ id: s.nextId++, sym: c.sym, side: c.side, type: c.kind, qty: c.qty, price: /** @type {number} */ (c.price), ...(br ? { br } : {}) });
       msg(s, 'info', `${c.kind === 'limit' ? 'Limit' : 'Stop'} ${c.side} ${c.qty} ${c.sym} @ ${fmtUsd(/** @type {number} */ (c.price))} placed`);
       if (s.phase === 'market') sneakCheck(s);
       return null;
@@ -186,6 +199,8 @@ function run(s, c) {
     }
     case 'node': return buyNode(s, c.id);
     case 'ipo': return requestIpo(s, c.id, c.amt);
+    case 'allin': return allIn(s, c.sym, c.side);
+    case 'hedge': return hedge(s);
     case 'respec': return respec(s, netWorth(s));
     case 'margin': {
       if (c.on) {

@@ -115,7 +115,17 @@ export function checkOrders(s) {
   if (!s.orders.length) return;
   /** @type {Order[]} */
   const keep = [];
+  /** Orders canceled because their bracket partner filled. */
+  const gone = new Set();
   for (const o of s.orders.slice().sort((a, b) => a.id - b.id)) {
+    if (gone.has(o.id)) continue;
+    // Bracket legs only close what you still hold.
+    if (o.reduce) {
+      const held = qtyOf(s, o.sym);
+      const n = o.side === 'sell' ? Math.max(0, held) : Math.max(0, -held);
+      if (n === 0) { if (o.oco) gone.add(o.oco); continue; }
+      o.qty = Math.min(o.qty, n);
+    }
     const q = quote(s, o.sym);
     let px = 0;
     if (o.type === 'market') px = fillPrice(s, o.sym, o.side, o.qty);
@@ -127,10 +137,32 @@ export function checkOrders(s) {
       if (o.side === 'buy' && q.ask >= o.price) px = fillPrice(s, o.sym, 'buy', o.qty);
     }
     if (!px) { keep.push(o); continue; }
-    const err = execute(s, o.sym, o.side, o.qty, { px, force: o.type === 'market', label: o.type === 'stop' ? 'Stop hit: ' : o.type === 'market' ? 'Squeeze Shield: ' : 'Limit filled: ' });
+    const err = execute(s, o.sym, o.side, o.qty, { px, force: o.type === 'market', label: o.type === 'stop' ? 'Stop hit: ' : o.type === 'market' ? 'Squeeze Shield: ' : o.reduce ? 'Target hit: ' : 'Limit filled: ' });
     if (err) msg(s, 'bad', `Order canceled (${o.side} ${o.qty} ${o.sym}): ${err}`);
+    else {
+      if (o.oco) gone.add(o.oco);
+      if (o.br) keep.push(...bracketLegs(s, o.sym, o.side, o.qty, o.br.stop, o.br.target));
+    }
   }
-  s.orders = keep;
+  s.orders = keep.filter((o) => !gone.has(o.id));
+}
+
+/**
+ * Bracket legs (NV2) for an entry: a stop and a target on the other side, each canceling the
+ * other, and each only closing what you still hold. Either price may be 0 (none).
+ * @param {State} s @param {string} sym @param {'buy'|'sell'} entry @param {number} qty @param {number} stop @param {number} target
+ * @returns {Order[]}
+ */
+export function bracketLegs(s, sym, entry, qty, stop, target) {
+  const side = entry === 'buy' ? 'sell' : 'buy';
+  /** @type {Order[]} */
+  const out = [];
+  const a = stop ? { id: s.nextId++, sym, side, type: /** @type {const} */ ('stop'), qty, price: stop, reduce: true } : null;
+  const b = target ? { id: s.nextId++, sym, side, type: /** @type {const} */ ('limit'), qty, price: target, reduce: true } : null;
+  if (a && b) { a.oco = b.id; b.oco = a.id; }
+  if (a) out.push(a);
+  if (b) out.push(b);
+  return /** @type {Order[]} */ (out);
 }
 
 /** @param {State} s @param {string} why */
@@ -144,6 +176,7 @@ export function cancelAll(s, why) {
  * @param {State} s @param {boolean} [now] skip the grace period
  */
 export function marginCheck(s, now = false) {
+  if (s.allIn && s.allIn.day === s.day) { s.callTicks = 0; return; }
   if (s.cash >= 0 && shortMV(s) === 0 && futNotional(s) === 0) { s.callTicks = 0; return; }
   const eq = equity(s);
   if (eq >= maintenance(s)) { s.callTicks = 0; return; }

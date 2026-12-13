@@ -1138,3 +1138,6 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M4: sold options hold signed qty and cost; cash-secured puts lock strike × 100 from cash, buying power and withdrawals; covered shares can't be sold | One position type for all option trades |
 | 2026-12-13 | M4: IPOs list from `IPO_POOL` at the open; the pop goes into D so it fades back to true value | §5.7 |
 | 2026-12-13 | Open for M9b: chart's last candle runs on to the after-hours price for crypto and futures (no separate night candle yet) | Keeps 1H/1D spacing as is |
+| 2026-12-13 | M4: brackets (NV2) attach to market and limit entries (not stops or futures); legs are one-cancels-other and reduce-only, and a limit entry gets its legs when it fills | A stop leg must never open a new short after you close by hand |
+| 2026-12-13 | M4: All In (NV21) needs margin on and free trading time; buys 10× equity of one stock or coin; margin calls are off until that close, then normal rules apply (an open All In is sold at 4:00). The UI offers the long side | §9.4 "no margin call until the next close" |
+| 2026-12-13 | M4: Hedger (NV24) buys MKT puts one strike below the money, next Friday, contracts = beta-weighted holdings ÷ (MKT × 100), paid from cash | §9.4 |

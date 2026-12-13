@@ -65,6 +65,9 @@ function build(ctx) {
         </div>
       </div>
       <div class="seg"><button data-act="pct:25">25%</button><button data-act="pct:50">50%</button><button data-act="pct:100">Max</button></div>
+      ${ctx.S.nodes.NV2 && c.cls !== 'fut' && sh.kind !== 'stop' ? `<div class="two-col">
+        <label class="field"><span>Bracket stop ($)</span><input id="sh-bs" inputmode="decimal" autocomplete="off" placeholder="none" value="${esc(sh.stop || '')}"></label>
+        <label class="field"><span>Target ($)</span><input id="sh-bt" inputmode="decimal" autocomplete="off" placeholder="none" value="${esc(sh.target || '')}"></label></div>` : ''}
       <div id="sh-est" class="est num"></div>
       <div id="sh-warn" class="note"></div>
       <button id="sh-go" data-act="go" class="wide big ${sh.side === 'buy' ? 'btn-buy' : 'btn-sell'}"></button>
@@ -74,6 +77,10 @@ function build(ctx) {
   qi.addEventListener('input', () => { if (ctx.ui.sheet) ctx.ui.sheet.qty = qi.value; });
   const pi = /** @type {HTMLInputElement|null} */ (document.getElementById('sh-price'));
   if (pi) pi.addEventListener('input', () => { if (ctx.ui.sheet) ctx.ui.sheet.price = pi.value; });
+  for (const [id, key] of /** @type {const} */ ([['sh-bs', 'stop'], ['sh-bt', 'target']])) {
+    const inp = /** @type {HTMLInputElement|null} */ (document.getElementById(id));
+    if (inp) inp.addEventListener('input', () => { if (ctx.ui.sheet) ctx.ui.sheet[key] = inp.value; });
+  }
   if (!bound) {
     bound = true;
     onTap(el, (act) => handle(ctx, act));
@@ -129,6 +136,8 @@ function handle(ctx, act) {
     /** @type {any} */
     const cmd = { type: 'order', sym: sh.sym, side: sh.side, kind: sh.kind, qty };
     if (sh.kind !== 'market') cmd.price = parseDollars(sh.price);
+    if (sh.kind !== 'stop' && sh.stop) cmd.stop = parseDollars(sh.stop);
+    if (sh.kind !== 'stop' && sh.target) cmd.target = parseDollars(sh.target);
     const r = ctx.dispatch(cmd);
     if (r.ok) { blip(sh.side === 'buy' ? 'buy' : 'sell'); closeTrade(ctx); }
     else {

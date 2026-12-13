@@ -372,3 +372,5 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
   .tinfo { min-height: 84px; }
 }
 #h-date { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 8px; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.linkbtn.amber { color: var(--amber); font-weight: 700; }

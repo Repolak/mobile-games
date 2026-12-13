@@ -223,3 +223,64 @@ test('options v2: three expiries, writing needs NV12 and cover, spreads need NV8
   assert.equal(c1 - s.cash, 1000 * 100, 'pays intrinsic on the short call');
   assert.ok(optQuote(s, 'NOVA', 'call', ks[3], ex[1]).ask > 0);
 });
+
+test('brackets (NV2): stop and target cancel each other and only close what you hold', async () => {
+  const { checkOrders } = await import('../src/sim/orders.js');
+  const s = trader(13, 4, 1000000);
+  const px = s.tickers.NOVA.px;
+  const cmd = { type: 'order', sym: 'NOVA', side: 'buy', kind: 'market', qty: 50, stop: Math.round(px * 0.9), target: Math.round(px * 1.1) };
+  assert.match(String(applyCommand(s, /** @type {any} */ (cmd)).error), /Brackets/);
+  s.nodes.NV2 = true;
+  assert.match(String(applyCommand(s, /** @type {any} */ ({ ...cmd, stop: px * 2 })).error), /below/);
+  assert.ok(applyCommand(s, /** @type {any} */ (cmd)).ok);
+  assert.equal(s.orders.length, 2);
+  s.tickers.NOVA.px = Math.round(px * 1.2);
+  checkOrders(s);
+  assert.equal(qtyOf(s, 'NOVA'), 0, 'target sold it');
+  assert.equal(s.orders.length, 0, 'stop canceled');
+  // Limit entry: the bracket arrives when the entry fills.
+  s.tickers.NOVA.px = px;
+  assert.ok(applyCommand(s, /** @type {any} */ ({ ...cmd, kind: 'limit', price: px - 100, stop: px - 1000, target: px + 1000 })).ok);
+  assert.equal(s.orders.length, 1);
+  s.tickers.NOVA.px = px - 300;
+  checkOrders(s);
+  assert.equal(qtyOf(s, 'NOVA'), 50);
+  assert.equal(s.orders.length, 2);
+  // Selling by hand leaves the legs with nothing to close: they go away.
+  applyCommand(s, { type: 'order', sym: 'NOVA', side: 'sell', kind: 'market', qty: 50 });
+  s.tickers.NOVA.px = px - 2000;
+  checkOrders(s);
+  assert.equal(qtyOf(s, 'NOVA'), 0, 'no accidental short');
+  assert.equal(s.orders.length, 0);
+});
+
+test('All In (NV21): 10× once a year, no margin call until the close', async () => {
+  const { marginCheck } = await import('../src/sim/orders.js');
+  const s = trader(14, 6, 2000000);
+  applyCommand(s, { type: 'margin', on: true });
+  assert.match(String(applyCommand(s, { type: 'allin', sym: 'ZIPP', side: 'buy' }).error), /All In node/);
+  s.nodes.NV21 = true;
+  const eq = equity(s);
+  assert.ok(applyCommand(s, { type: 'allin', sym: 'ZIPP', side: 'buy' }).ok);
+  const notional = qtyOf(s, 'ZIPP') * s.tickers.ZIPP.px;
+  assert.ok(notional > eq * 9 && notional <= eq * 10.2, `${notional} vs ${eq}`);
+  s.tickers.ZIPP.px = Math.round(s.tickers.ZIPP.px * 0.95);
+  marginCheck(s, true);
+  assert.ok(qtyOf(s, 'ZIPP') > 0, 'protected today');
+  applyCommand(s, { type: 'order', sym: 'ZIPP', side: 'sell', kind: 'market', qty: qtyOf(s, 'ZIPP') });
+  assert.match(String(applyCommand(s, { type: 'allin', sym: 'ZIPP', side: 'buy' }).error), /once per game year/);
+});
+
+test('Hedger (NV24): MKT puts sized to beta-weighted holdings', async () => {
+  const { betaExposure } = await import('../src/sim/plays.js');
+  const s = trader(15, 3, 5000000);
+  s.nodes.NV24 = true;
+  assert.match(String(applyCommand(s, { type: 'hedge' }).error), /Nothing to hedge/);
+  applyCommand(s, { type: 'order', sym: 'MKT', side: 'buy', kind: 'market', qty: 100 });
+  const x = betaExposure(s);
+  assert.ok(applyCommand(s, { type: 'hedge' }).ok);
+  const puts = s.opts.filter((o) => o.sym === 'MKT' && o.kind === 'put');
+  assert.equal(puts.length, 1);
+  assert.equal(puts[0].qty, Math.max(1, Math.round(x / (s.tickers.MKT.px * 100))));
+  assert.ok(puts[0].strike <= s.tickers.MKT.px);
+});

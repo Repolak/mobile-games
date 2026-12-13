@@ -38,6 +38,9 @@ export const SCHEMA = 12;
  * @property {string} sym
  * @property {'buy'|'sell'} side
  * @property {'limit'|'stop'|'market'} type market = fill at the next tick (Squeeze Shield covers)
+ * @property {number} [oco] bracket partner: when one fills, the other is canceled
+ * @property {boolean} [reduce] only closes a position, never opens one
+ * @property {{stop:number, target:number}} [br] bracket to add when this entry fills
  * @property {number} qty
  * @property {number} price
  */
@@ -180,6 +183,7 @@ export const SCHEMA = 12;
  * @property {string[]} ids tickers trading now, sorted
  * @property {number} [nightTrade] last evening you traded crypto or futures
  * @property {import('./corporate.js').Ipo[]} ipos announced IPOs
+ * @property {{sym:string, day:number, year:number}|null} [allIn] All In (NV21): no margin call on this day
  * @property {Record<string, boolean>} nodes skill tree nodes owned (DESIGN §9)
  * @property {Prog} prog XP, level, points, reputation, dreams
  * @property {Record<string, boolean>} flags one-off facts dreams look at (tenBagger, greenWeek, quitRich…)

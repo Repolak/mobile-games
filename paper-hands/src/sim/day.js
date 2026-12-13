@@ -183,6 +183,8 @@ function closeMarket(s) {
   }
   // The weeknight: crypto and futures keep moving (DESIGN §2.3).
   offHoursStep(s, true);
+  // All In (NV21) protection ends at the close.
+  if (s.allIn) s.allIn.day = -1;
   marginCheck(s, true);
   startEvening(s, false);
 }

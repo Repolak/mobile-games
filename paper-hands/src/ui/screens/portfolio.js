@@ -3,6 +3,7 @@
 import { T } from '../../sim/tuning.js';
 import { equity, buyingPower, qtyOf, avgCost, unrealized, maintenance, netWorth, leverage, futMargin } from '../../sim/portfolio.js';
 import { ipoCap } from '../../sim/corporate.js';
+import { betaExposure } from '../../sim/plays.js';
 import { IPO_POOL } from '../../content/tickers.js';
 import { has } from '../../sim/progression.js';
 import { dateOf, fmtDate } from '../../sim/clock.js';
@@ -24,15 +25,17 @@ export function portfolioScreen() {
   /** @type {HTMLElement} */ let ipoEl;
   /** @type {HTMLInputElement} */ let amt;
   let lastKey = '';
+  /** @type {HTMLElement} */ let root0;
 
   return {
     /** @param {HTMLElement} root @param {Ctx} ctx */
     mount(root, ctx) {
+      root0 = root;
       root.innerHTML = `
         <div class="cards" id="p-cards"></div>
         <div id="p-margin"></div>
         <h3>Positions</h3><div id="p-pos" class="list"></div>
-        <h3>Options</h3><div id="p-opt" class="list"></div>
+        <div class="row"><h3>Options</h3><button class="linkbtn" id="p-hedge" data-act="hedge" hidden>Hedge my stocks</button></div><div id="p-opt" class="list"></div>
         <h3>Open orders</h3><div id="p-ord" class="list"></div>
         <div id="p-ipo"></div>
         <h3>Move money</h3>
@@ -60,6 +63,7 @@ export function portfolioScreen() {
         const [a, v] = act.split(':');
         if (a === 'sym') { ctx.ui.sym = v; ctx.setTab('market'); }
         else if (a === 'cancel') ctx.dispatch({ type: 'cancel', id: Number(v) });
+        else if (a === 'hedge') ctx.confirm(`Buy MKT puts to cover ${usd(betaExposure(S))} of stock (beta-weighted), expiring next Friday?`, () => ctx.dispatch({ type: 'hedge' }));
         else if (a === 'osell') { const o = S.opts.find((x) => x.id === Number(v)); if (o) ctx.dispatch({ type: 'opt', act: 'sell', id: o.id, qty: Math.abs(o.qty) }); }
         else if (a === 'fill') {
           const c = v === 'bank' ? S.bank : v === 'cash' ? Math.max(0, S.cash) : Number(v);
@@ -103,6 +107,7 @@ export function portfolioScreen() {
           <button data-act="margin:${S.marginOn ? 'off' : 'on'}">${S.marginOn ? 'Turn off' : 'Turn on'}</button></div>`);
       } else setHtml(marginEl, '');
 
+      /** @type {HTMLElement} */ (root0.querySelector('#p-hedge')).hidden = !S.nodes.NV24 || S.phase !== 'market';
       if (S.ipos.length) {
         const ok = S.prog.rep >= T.IPO_MIN_REP;
         setHtml(ipoEl, `<h3>Coming IPOs</h3><div class="list">${S.ipos.map((x) => {
