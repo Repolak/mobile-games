@@ -9,13 +9,26 @@ import { sneakRisk } from '../../sim/career.js';
 import { blip } from '../sound.js';
 import { has } from '../../sim/progression.js';
 import { earningsIn } from '../../sim/news.js';
-import { drawChart, sparkPath } from '../chart.js';
+import { drawChart, sparkPath, OVERLAYS, ownedOverlays, maxOverlays } from '../chart.js';
 import { usd, pct, signed, dir, esc } from '../fmt.js';
 import { onTap, setHtml } from '../dom.js';
 import { openTrade } from '../tradeSheet.js';
 import { openOptions } from '../optSheet.js';
 
 /** @typedef {import('../app.js').Ctx} Ctx */
+
+/** Overlays switched on that you own, up to what your screens fit. @param {Ctx} ctx */
+function activeOverlays(ctx) {
+  /** @type {Record<string, boolean>} */
+  const out = {};
+  let n = 0;
+  for (const o of OVERLAYS) {
+    if (!ctx.S.nodes[o.node] || !ctx.ui.ov[o.id] || n >= maxOverlays(ctx.S)) continue;
+    out[o.id] = true;
+    n++;
+  }
+  return out;
+}
 
 /** Tickers shown in the watchlist. @param {Ctx} ctx */
 export function watchIds(ctx) {
@@ -35,6 +48,13 @@ export function marketScreen() {
   /** @type {HTMLInputElement} */ let qtyIn;
   /** @type {number|null} */ let crossX = null;
   let lastKey = '';
+  /** Eased last price for the live wiggle (render only). */
+  let disp = 0;
+  let dispSym = '';
+  let dispTick = -1;
+  /** @type {import('../chart.js').ConeHit[]} */
+  let coneHit = [];
+  /** @type {HTMLElement} */ let ovEl;
   /** @type {ResizeObserver|null} */ let ro = null;
 
   return {
@@ -43,7 +63,7 @@ export function marketScreen() {
       root.innerHTML = `
         <div class="chips" id="m-chips"></div>
         <div id="m-head" class="m-head"></div>
-        <div class="seg tf" id="m-tf"></div>
+        <div class="tfrow"><div class="seg tf" id="m-tf"></div><div class="ovchips" id="m-ov"></div></div>
         <div class="chartbox"><canvas id="m-cv" class="chart" aria-label="Price chart"></canvas></div>
         <div id="m-pos" class="pos"></div>
         <div class="qrow" aria-label="Shares per tap">
@@ -61,6 +81,7 @@ export function marketScreen() {
       chips = /** @type {HTMLElement} */ (root.querySelector('#m-chips'));
       head = /** @type {HTMLElement} */ (root.querySelector('#m-head'));
       tfEl = /** @type {HTMLElement} */ (root.querySelector('#m-tf'));
+      ovEl = /** @type {HTMLElement} */ (root.querySelector('#m-ov'));
       cv = /** @type {HTMLCanvasElement} */ (root.querySelector('#m-cv'));
       posEl = /** @type {HTMLElement} */ (root.querySelector('#m-pos'));
       buyEl = /** @type {HTMLElement} */ (root.querySelector('#m-buy'));
@@ -80,6 +101,13 @@ export function marketScreen() {
         const [a, v] = act.split(':');
         if (a === 'sym') { ctx.ui.sym = v; ctx.saveUi(); lastKey = ''; }
         else if (a === 'tf') { ctx.ui.tf = /** @type {any} */ (v); ctx.saveUi(); lastKey = ''; }
+        else if (a === 'ov') {
+          const on = !ctx.ui.ov[v];
+          const active = activeOverlays(ctx);
+          if (on && Object.keys(active).length >= maxOverlays(ctx.S)) {
+            ctx.toast(`Your screens fit ${maxOverlays(ctx.S)} overlays. A monitor adds one.`, 'bad');
+          } else { ctx.ui.ov[v] = on; ctx.saveUi(); lastKey = ''; }
+        }
         else if (a === 'order') openTrade(ctx, ctx.ui.sym, 'buy');
         else if (a === 'opts') {
           if (!has(ctx.S, T.OPT_SKILL)) ctx.toast(`Options unlock at trading skill ${T.OPT_SKILL}`, 'bad');
@@ -105,7 +133,14 @@ export function marketScreen() {
       cv.addEventListener('pointerdown', move);
       cv.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') move(e); });
       const clear = () => { crossX = null; lastKey = ''; };
-      cv.addEventListener('pointerup', clear);
+      cv.addEventListener('pointerup', (e) => {
+        // Tap the cone's edge: honest odds in words.
+        const r = cv.getBoundingClientRect();
+        const px = e.clientX - r.left, py = e.clientY - r.top;
+        const hit = coneHit.find((c) => Math.abs(c.x - px) < 18 && py >= c.y0 - 12 && py <= c.y1 + 12);
+        if (hit) ctx.toast(hit.text);
+        clear();
+      });
       cv.addEventListener('pointercancel', clear);
       cv.addEventListener('pointerleave', clear);
       ro = new ResizeObserver(() => { lastKey = ''; });
@@ -117,7 +152,14 @@ export function marketScreen() {
       const S = ctx.S;
       if (!TICKERS[ctx.ui.sym] || !has(S, TICKERS[ctx.ui.sym].unlock)) ctx.ui.sym = 'MKT';
       const sym = ctx.ui.sym;
-      const key = `${ctx.rev}|${S.day}|${S.tick}|${S.phase}|${sym}|${ctx.ui.tf}|${crossX}`;
+      const k0 = S.tickers[sym];
+      // Ease toward each new tick's price; snap after a jump (skip, new symbol, phase change).
+      const jump = S.tick !== dispTick && S.tick !== dispTick + 1;
+      if (dispSym !== sym || S.phase !== 'market' || jump) disp = k0.px;
+      else { disp += (k0.px - disp) * 0.18; if (Math.abs(k0.px - disp) < 0.5) disp = k0.px; }
+      dispSym = sym;
+      dispTick = S.tick;
+      const key = `${ctx.rev}|${S.day}|${S.tick}|${S.phase}|${sym}|${ctx.ui.tf}|${crossX}|${Math.round(disp)}|${JSON.stringify(ctx.ui.ov)}`;
       if (key === lastKey) return;
       lastKey = key;
       const mon = !!S.life.upgrades.monitor;
@@ -145,12 +187,12 @@ export function marketScreen() {
         <div class="m-price"><span class="num big-price">${usd(k.px)}</span>
           <span class="num ${dir(ch)}">${signed(k.px - k.pc)} (${pct(ch)})</span></div>
         ${earn ? `<div class="m-meta">${earn}</div>` : ''}`);
-      const tfs = /** @type {const} */ (['1m', '5m', '1D']);
-      /** @type {Record<string, string>} */
-      const tfLabel = { '1m': '5m', '5m': '1H', '1D': '1D' };
-      setHtml(tfEl, tfs.map((t) => `<button data-act="tf:${t}" class="${ctx.ui.tf === t ? 'on' : ''}">${tfLabel[t]}</button>`).join(''));
+      const tfs = /** @type {const} */ (['1H', '1D', '1W']);
+      setHtml(tfEl, tfs.map((t) => `<button data-act="tf:${t}" class="${ctx.ui.tf === t ? 'on' : ''}">${t}</button>`).join(''));
+      const active = activeOverlays(ctx);
+      setHtml(ovEl, ownedOverlays(S).map((o) => `<button data-act="ov:${o.id}" class="ov ${active[o.id] ? 'on' : ''}">${o.label}</button>`).join(''));
 
-      drawChart(cv, S, sym, ctx.ui.tf, crossX);
+      coneHit = drawChart(cv, S, sym, ctx.ui.tf, { ov: active, crossX, livePx: Math.round(disp) }).coneHit;
 
       const q = qtyOf(S, sym);
       const nOpt = S.opts.filter((o) => o.sym === sym).reduce((n, o) => n + o.qty, 0);

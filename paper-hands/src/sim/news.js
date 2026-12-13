@@ -29,7 +29,11 @@ function push(s, n) {
  * @param {string} text @param {string} kind @param {number} vis
  */
 export function companyNews(s, sym, I, text, kind, vis) {
-  s.tickers[sym].pool += I;
+  const k = s.tickers[sym];
+  k.pool += I;
+  // Good news heats the crowd; bad news brings short sellers (DESIGN §3.6).
+  if (I > 0) k.H = Math.min(100, k.H + Math.min(T.HYPE_NEWS_CAP, (T.HYPE_NEWS * I) / (T.CLASS[TICKERS[sym].cls].news || 0.1)));
+  else k.SI = Math.min(0.5, k.SI + Math.min(T.SI_NEWS_CAP, -I * T.SI_NEWS));
   push(s, { id: s.nextId++, day: s.day, tick: s.tick, vis, sym, text, I, kind });
 }
 
@@ -88,11 +92,23 @@ export function overnightNews(s) {
   const rs = s.rng.news;
   for (const sym of STOCK_IDS) {
     const c = TICKERS[sym];
-    if (c.earnMult <= 0 || mod(s.tradingDay + c.earnOff, T.EARN_EVERY) !== 0) continue;
+    if (c.earnMult <= 0) continue;
+    const k = s.tickers[sym];
     const sig = T.CLASS[c.cls].earn * c.earnMult;
-    const I = normal(rs) * sig + T.EARN_BIAS;
-    const key = I > sig * 0.2 ? 'beat' : I < -sig * 0.2 ? 'miss' : 'flat';
-    companyNews(s, sym, I, EARN_TEXT[key].replace('{n}', c.name), 'earnings', -1);
+    const d = earningsIn(s, sym);
+    k.run = 0;
+    // The surprise is decided EARN_LEAD days ahead and leaks into the true value: the run-up.
+    if (d === T.EARN_LEAD && k.eI === null) k.eI = normal(rs) * sig + T.EARN_BIAS;
+    if (d === 0) {
+      const I = k.eI === null ? normal(rs) * sig + T.EARN_BIAS : k.eI;
+      const key = I > sig * 0.2 ? 'beat' : I < -sig * 0.2 ? 'miss' : 'flat';
+      companyNews(s, sym, I - k.eL, EARN_TEXT[key].replace('{n}', c.name), 'earnings', -1);
+      k.eI = null;
+      k.eL = 0;
+    } else if (k.eI !== null && d <= T.EARN_LEAD) {
+      k.run = (k.eI * T.EARN_LEAK) / T.MARKET_TICKS;
+      k.eL += k.eI * T.EARN_LEAK;
+    }
   }
   const count = Math.floor(T.OVERNIGHT_NEWS + rand(rs));
   for (let i = 0; i < count; i++) {

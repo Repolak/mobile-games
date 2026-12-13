@@ -35,15 +35,16 @@ export const T = {
    * Volatility classes. sF: permanent noise, sD: temporary noise, sM: flow (trend) noise, all per tick.
    * kappa: pull of price back to true value per tick. rho: flow persistence. gap: overnight idio gap (σ).
    * bps: half-spread. vol: shares per tick. news/earn: shock size (σ, log). perm: share of a news move that sticks.
-   * @type {Record<string, {sF:number, sD:number, sM:number, kappa:number, rho:number, gap:number, bps:number, vol:number, news:number, earn:number, perm:number}>}
+   * si: baseline short interest (share of shares sold short).
+   * @type {Record<string, {sF:number, sD:number, sM:number, kappa:number, rho:number, gap:number, bps:number, vol:number, news:number, earn:number, perm:number, si:number}>}
    */
   CLASS: {
-    index: { sF: 0.0004, sD: 0.0004, sM: 0.00005, kappa: 0.010, rho: 0.90, gap: 0.004, bps: 2, vol: 400000, news: 0, earn: 0, perm: 0.65 },
-    blue: { sF: 0.00358, sD: 0.00358, sM: 0.000358, kappa: 0.012, rho: 0.92, gap: 0.015, bps: 4, vol: 90000, news: 0.06, earn: 0.08, perm: 0.65 },
-    growth: { sF: 0.00584, sD: 0.00584, sM: 0.000649, kappa: 0.012, rho: 0.93, gap: 0.025, bps: 8, vol: 60000, news: 0.10, earn: 0.14, perm: 0.65 },
-    small: { sF: 0.00832, sD: 0.00832, sM: 0.00102, kappa: 0.010, rho: 0.94, gap: 0.04, bps: 20, vol: 45000, news: 0.15, earn: 0.2, perm: 0.65 },
-    penny: { sF: 0.00764, sD: 0.0109, sM: 0.00131, kappa: 0.006, rho: 0.95, gap: 0.07, bps: 45, vol: 300000, news: 0.16, earn: 0, perm: 0.7 },
-    coin: { sF: 0.00584, sD: 0.0055, sM: 0.000825, kappa: 0.004, rho: 0.95, gap: 0.05, bps: 30, vol: 20000, news: 0.15, earn: 0, perm: 0.8 },
+    index: { sF: 0.0004, sD: 0.0004, sM: 0.00005, kappa: 0.010, rho: 0.90, gap: 0.004, bps: 2, vol: 400000, news: 0, earn: 0, perm: 0.65, si: 0.01 },
+    blue: { sF: 0.00358, sD: 0.00358, sM: 0.000358, kappa: 0.012, rho: 0.92, gap: 0.015, bps: 4, vol: 90000, news: 0.06, earn: 0.08, perm: 0.65, si: 0.04 },
+    growth: { sF: 0.00584, sD: 0.00584, sM: 0.000649, kappa: 0.012, rho: 0.93, gap: 0.025, bps: 8, vol: 60000, news: 0.10, earn: 0.14, perm: 0.65, si: 0.07 },
+    small: { sF: 0.00832, sD: 0.00832, sM: 0.00102, kappa: 0.010, rho: 0.94, gap: 0.04, bps: 20, vol: 45000, news: 0.15, earn: 0.2, perm: 0.65, si: 0.12 },
+    penny: { sF: 0.00764, sD: 0.0109, sM: 0.00131, kappa: 0.006, rho: 0.95, gap: 0.07, bps: 45, vol: 300000, news: 0.16, earn: 0, perm: 0.7, si: 0.15 },
+    coin: { sF: 0.00584, sD: 0.0055, sM: 0.000825, kappa: 0.004, rho: 0.95, gap: 0.05, bps: 30, vol: 20000, news: 0.15, earn: 0, perm: 0.8, si: 0.06 },
   },
   /** Median absolute daily move targets per class (DESIGN §3.3). tools/tune_vol.mjs fits CLASS to these. */
   CLASS_TARGET: { index: 0.025, blue: 0.045, growth: 0.07, small: 0.105, penny: 0.15, coin: 0.125 },
@@ -63,6 +64,33 @@ export const T = {
   OVERNIGHT_NEWS: 1.2,
   EARN_EVERY: 63,
   EARN_BIAS: 0.006,
+  /** Earnings surprise is decided this many trading days ahead; each of those days leaks EARN_LEAK of it into the true value (the run-up). */
+  EARN_LEAD: 5,
+  EARN_LEAK: 0.04,
+
+  // Hype and short interest (DESIGN §3.6)
+  HYPE_DECAY_HOUR: 0.97,
+  HYPE_BASE_HOUR: 0.3,
+  /** Hourly hype from a big move: HYPE_MOVE × (|z| − 1)², capped. z = hourly return / model hourly σ. */
+  HYPE_MOVE: 4,
+  HYPE_MOVE_CAP: 40,
+  HYPE_FLOW: 3,
+  HYPE_FLOW_CAP: 10,
+  /** Good news: +HYPE_NEWS × I/σ_news. Bad news raises short interest by SI_NEWS × |I|. */
+  HYPE_NEWS: 6,
+  HYPE_NEWS_CAP: 30,
+  SI_NEWS: 0.3,
+  SI_NEWS_CAP: 0.08,
+  SI_PULL_HOUR: 0.01,
+  SI_NOISE_HOUR: 0.003,
+  /** Hype above HYPE_PUSH_AT pushes flow: + HYPE_PUSH × σ_M × (H − 60)/40 per tick. */
+  HYPE_PUSH_AT: 60,
+  HYPE_PUSH: 0.15,
+  /** Squeeze: SI > SQ_SI, H > SQ_H, up > SQ_RUN in 2 days → SQ_CHANCE per hour. */
+  SQ_SI: 0.2,
+  SQ_H: 75,
+  SQ_RUN: 0.1,
+  SQ_CHANCE: 0.25,
   /** Headline delay in ticks at level 0; −1 per NEWS_DELAY_LEVELS levels. */
   NEWS_DELAY: 12,
   NEWS_DELAY_LEVELS: 3,

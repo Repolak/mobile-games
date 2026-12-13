@@ -99,6 +99,13 @@ button.on { background: #2a3a61; color: #fff; }
 .m-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; margin-top: 2px; }
 .pill { display: inline-block; padding: 2px 8px; border-radius: 99px; background: var(--panel2); color: var(--mute); font-size: 12px; }
 .pill.amber { background: rgba(245,184,61,.16); color: var(--amber); }
+.tfrow { display: flex; gap: 6px; align-items: center; margin: 6px 0 4px; }
+.tfrow .tf { margin: 0; flex: 0 0 auto; }
+.tf button { min-width: 44px; }
+.ovchips { display: flex; gap: 4px; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
+.ovchips::-webkit-scrollbar { display: none; }
+.ovchips .ov { min-height: 32px; padding: 0 8px; font-size: 12px; border-radius: 16px; background: #141b2e; color: #8a94ad; border: 1px solid #22305a; flex: 0 0 auto; }
+.ovchips .ov.on { color: #e8ecf6; border-color: #60a5fa; background: #1b2440; }
 .tf { margin: 6px 0 4px; }
 .tf button { min-height: 32px; font-size: 13px; }
 .chart { width: 100%; height: 28vh; min-height: 190px; max-height: 340px; display: block; touch-action: pan-y; background: #0c1324; border-radius: 12px; }

@@ -6,7 +6,7 @@
  */
 import { T } from './tuning.js';
 import { TICKERS, OPTION_IDS } from '../content/tickers.js';
-import { dailySigma } from './market.js';
+import { modelVar, ticksDone } from './forecast.js';
 import { dateOf, isTradingDay } from './clock.js';
 import { skillLevel } from './progression.js';
 import { msg, clamp, fmtUsd } from './life.js';
@@ -22,8 +22,8 @@ export function ncdf(x) {
   return x > 0 ? 1 - p : p;
 }
 
-/** Daily volatility (log) of a ticker in the current market mood (the price model's own). */
-export const dailyVol = dailySigma;
+/** Daily volatility (log) of a ticker over the next `days` in the current market mood: the price model's own. @param {State} s @param {string} sym @param {number} [days] */
+export const dailyVol = (s, sym, days = 1) => Math.sqrt(modelVar(s, sym, Math.max(days, 0.05), ticksDone(s)) / Math.max(days, 0.05));
 
 /** The Friday that ends this week (n=0) or next week (n=1). @param {State} s @param {number} n */
 export function expiryDay(s, n) {
@@ -50,7 +50,7 @@ export function fairValue(s, sym, kind, strike, exp) {
   const days = daysLeft(s, exp);
   const intrinsic = kind === 'call' ? Math.max(0, S0 - strike) : Math.max(0, strike - S0);
   if (days <= 0) return intrinsic;
-  const v = dailyVol(s, sym) * T.OPT_VOL_MARKUP * Math.sqrt(days);
+  const v = dailyVol(s, sym, days) * T.OPT_VOL_MARKUP * Math.sqrt(days);
   const d1 = (Math.log(S0 / strike) + (v * v) / 2) / v;
   const d2 = d1 - v;
   const call = S0 * ncdf(d1) - strike * ncdf(d2);

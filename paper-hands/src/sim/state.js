@@ -23,9 +23,13 @@ export const SCHEMA = 10;
  * @property {number} pc  previous close
  * @property {number} v   shares traded today
  * @property {number[][]} m5 today's 5-minute candles [o,h,l,c,v]
- * @property {number[][]} h1 hourly candles [o,h,l,c,v,hourIndex] (hourIndex = tradingDay × hours per day + hour)
- * @property {number[][]} d1 daily candles [o,h,l,c,v]
+ * @property {number[][]} h1 hourly candles [o,h,l,c,v,hourIndex,lf] (hourIndex = tradingDay × hours per day + hour; lf = true value at the bar close)
+ * @property {number[][]} d1 daily candles [o,h,l,c,v,lf]
  * @property {number} shares shares outstanding
+ * @property {number|null} eI next earnings surprise (log), decided EARN_LEAD days ahead
+ * @property {number} eL part of eI already leaked into the true value
+ * @property {number} run true-value drift per tick from the earnings run-up
+ * @property {{up:boolean, left:number, n:number, tot:number, dump:number}|null} sq squeeze (or the dump after it) still to play out
  */
 
 /**
@@ -161,6 +165,10 @@ export const SCHEMA = 10;
  * @property {Fin} fin
  * @property {Gamble} gamble
  * @property {Social} social
+ * @property {Record<string, boolean>} nodes skill tree nodes owned (DESIGN §9)
+ * @property {{feed:number, monitors:number}} gear bought tool upgrades (data feed tier 0-4, monitors 0-3)
+ * @property {Record<string, number>} perks legacy perk points spent (DESIGN §13.3)
+ * @property {{sym:string, setup:string, dir:number, p:number, tgt:number, px:number, at:number, end:number, hit:number}[]} alerts setup alerts fired (hit: -1 open, 0 miss, 1 hit)
  */
 
 /** @param {number} seed @returns {State} */
@@ -205,6 +213,10 @@ export function newGame(seed) {
     milestones: {},
     over: null,
     history: [],
+    nodes: {},
+    gear: { feed: 0, monitors: 0 },
+    perks: {},
+    alerts: [],
     ...lifeExtras(),
   };
   for (const id of TICKER_IDS) s.tickers[id] = initTicker(id);

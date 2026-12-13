@@ -33,7 +33,8 @@ import { cityScreen } from './screens/city.js';
  * @property {string} money sub-tab
  * @property {number} bet casino/sports bet in cents
  * @property {string} sym
- * @property {'1m'|'5m'|'1D'} tf
+ * @property {'1H'|'1D'|'1W'} tf
+ * @property {Record<string, boolean>} ov chart overlays switched on
  * @property {number} speed index into TPS
  * @property {number} qty shares for one-tap Buy/Sell
  * @property {boolean} paused
@@ -57,7 +58,7 @@ import { cityScreen } from './screens/city.js';
 
 const SAVE_KEY = 'ph.save.v2';
 const OLD_SAVE_KEY = 'ph.save.v1';
-const UI_KEY = 'ph.ui.v1';
+const UI_KEY = 'ph.ui.v2';
 const BEST_KEY = 'ph.best.v1';
 /** Market ticks (5 game minutes) per real second: 1× = 10 s per game hour, 2× = 5 s, 4× = 2.5 s. */
 const TPS = [1.2, 2.4, 4.8];
@@ -84,11 +85,11 @@ const freshSeed = () => (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
 export function start() {
   /** @type {UiState} */
   const ui = {
-    tab: 'market', pview: 'pos', city: 'jobs', money: 'bank', bet: 2000, sym: 'MKT', tf: '1m', speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false,
+    tab: 'market', pview: 'pos', city: 'jobs', money: 'bank', bet: 2000, sym: 'MKT', tf: '1H', ov: { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }, speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false,
     ...(readJson(UI_KEY) || {}), sheet: null, confirm: null,
   };
   ui.paused = false;
-  if (/** @type {any} */ (ui).v !== 2) { ui.tf = '1m'; ui.speed = 0; }
+  if (/** @type {any} */ (ui).v !== 3) { ui.tf = '1H'; ui.speed = 0; ui.ov = { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }; }
   if (!(ui.speed >= 0 && ui.speed < TPS.length)) ui.speed = 0;
   if (!(ui.qty >= 1)) ui.qty = 10;
   if (/** @type {string} */ (ui.tab) === 'news') { ui.tab = 'portfolio'; ui.pview = 'news'; }
@@ -120,9 +121,11 @@ export function start() {
       saveGame(); ctx.saveUi(); mountTab();
     },
     saveUi() {
-      write(UI_KEY, JSON.stringify({ v: 2, tab: ui.tab, pview: ui.pview, city: ui.city, money: ui.money, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone }));
+      write(UI_KEY, JSON.stringify({ v: 3, ov: ui.ov, tab: ui.tab, pview: ui.pview, city: ui.city, money: ui.money, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone }));
     },
   };
+  // Local testing only: ?dev exposes the game to the console.
+  if (/[?&]dev\b/.test(location.search) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) /** @type {any} */ (window).__ph = ctx;
 
   const saveGame = () => write(SAVE_KEY, serialize(ctx.S));
   function saveBest() {
@@ -222,7 +225,7 @@ export function start() {
       const a = access(S);
       const skipTxt = a.why === 'Lunch break' ? 'To 1:00' : a.mode !== 'yes' && S.schedule === 'work' && S.tick < T.LUNCH_START ? 'To lunch' : 'To close';
       html = `<button data-act="pause" aria-label="${ui.paused ? 'Play' : 'Pause'}" class="${ui.paused ? 'on' : ''}">${ui.paused ? '▶' : '❚❚'}</button>
-        ${['1×', '3×', '7×'].map((n, i) => `<button data-act="speed:${i}" class="${ui.speed === i ? 'on' : ''}">${n}</button>`).join('')}
+        ${['1×', '2×', '4×'].map((n, i) => `<button data-act="speed:${i}" class="${ui.speed === i ? 'on' : ''}">${n}</button>`).join('')}
         <button data-act="skip" class="grow">${skipTxt} ⏭</button>`;
     } else if (S.phase === 'evening') {
       html = `<span class="pb-txt">${S.pendingEvent ? 'Something happened…' : `Evening · ${S.slots} left`}</span><button class="btn-amber" data-act="sleep">Sleep</button>`;

@@ -53,6 +53,18 @@ const REG_STATS = (() => {
 /** E[I²] of a news impact sign·(floor + |N|·σ) with floor = σ/4. @param {number} sig */
 export const newsVar = (sig) => { const f = sig / 4; return f * f + 2 * f * sig * 0.7979 + sig * sig; };
 
+/**
+ * Company news per trading day for a ticker: during the session and overnight.
+ * @param {string} id @returns {{intra:number, night:number}}
+ */
+export function newsPerDay(id) {
+  const c = TICKERS[id];
+  if (T.CLASS[c.cls].news <= 0) return { intra: 0, night: 0 };
+  if (c.cls === 'penny') return { intra: T.PENNY_NEWS_PER_DAY / N_PENNY, night: 0 };
+  if (c.cls === 'coin') return { intra: T.COIN_NEWS_PER_DAY / N_COIN, night: 0 };
+  return { intra: T.NEWS_PER_DAY / N_NEWS, night: T.OVERNIGHT_NEWS / N_NEWS };
+}
+
 /** Regular stocks share the news flow. */
 const N_NEWS = TICKER_IDS.filter((x) => SECTORS.includes(TICKERS[x].sector) && T.CLASS[TICKERS[x].cls].news > 0).length || 1;
 const N_PENNY = TICKER_IDS.filter((x) => TICKERS[x].cls === 'penny').length || 1;
@@ -106,7 +118,8 @@ export function initTicker(id) {
   const c = TICKERS[id];
   const lf = Math.log(c.px);
   return {
-    lf, D: 0, M: 0, H: 30, SI: 0.08, pool: 0,
+    lf, D: 0, M: 0, H: 30, SI: T.CLASS[c.cls].si, pool: 0,
+    eI: null, eL: 0, run: 0, sq: null,
     px: c.px, o: c.px, h: c.px, l: c.px, pc: c.px, v: 0,
     m5: [], h1: [], d1: [], shares: sharesOf(id),
   };
@@ -142,6 +155,9 @@ export function openDay(s) {
     k.pc = k.px;
     k.px = toPx(k.lf + k.D);
     k.o = k.h = k.l = k.px;
+    // Overnight: hype cools for ~17 hours; a big gap heats it.
+    const zg = Math.abs(Math.log(k.px / k.pc)) / (Math.max(C.gap, 0.004) * reg.vol);
+    k.H = clampH(k.H * T.HYPE_DECAY_HOUR ** 17.5 + Math.min(T.HYPE_MOVE_CAP, T.HYPE_MOVE * Math.max(0, zg - 1) ** 2));
     k.v = 0;
     k.m5 = [];
   }
@@ -172,10 +188,9 @@ export function marketTick(s) {
     const eF = normal(rs);
     const eD = normal(rs);
     const eM = normal(rs);
-    k.lf += fm * T.MKT_PERM + fs * T.SECTOR_PERM + C.sF * sc * eF + shock * C.perm;
-    k.M = C.rho * k.M + C.sM * sc * eM;
-    k.D = k.D * (1 - C.kappa) + k.M + fm * (1 - T.MKT_PERM) + fs * (1 - T.SECTOR_PERM) + C.sD * sc * eD + shock * (1 - C.perm);
-    k.H = Math.max(0, Math.min(100, k.H * 0.995 + 0.15 + (Math.abs(k.M) / (C.sM || 1)) * 0.1));
+    k.lf += k.run + fm * T.MKT_PERM + fs * T.SECTOR_PERM + C.sF * sc * eF + shock * C.perm;
+    k.M = C.rho * k.M + C.sM * sc * eM + hypePush(k.H, C.sM, reg.vol);
+    k.D = k.D * (1 - C.kappa) + k.M + fm * (1 - T.MKT_PERM) + fs * (1 - T.SECTOR_PERM) + C.sD * sc * eD + shock * (1 - C.perm) + squeezeStep(k);
 
     const o = k.px;
     const px = toPx(k.lf + k.D);
@@ -189,7 +204,7 @@ export function marketTick(s) {
     k.v += vol;
     k.m5.push([o, hi, lo, px, vol]);
     if (newHour || !k.h1.length) {
-      k.h1.push([o, hi, lo, px, vol, s.tradingDay * HOURS_PER_DAY + Math.floor(s.tick / HOUR_TICKS)]);
+      k.h1.push([o, hi, lo, px, vol, s.tradingDay * HOURS_PER_DAY + Math.floor(s.tick / HOUR_TICKS), r5(k.lf)]);
       if (k.h1.length > H1_CAP) k.h1.splice(0, k.h1.length - H1_CAP);
     } else {
       const b = k.h1[k.h1.length - 1];
@@ -197,7 +212,60 @@ export function marketTick(s) {
       if (b[2] > lo) b[2] = lo;
       b[3] = px;
       b[4] += vol;
+      b[6] = r5(k.lf);
     }
+  }
+  if ((s.tick + 1) % HOUR_TICKS === 0 || s.tick === T.MARKET_TICKS - 1) hourEnd(s);
+}
+
+/** @param {number} x */
+const r5 = (x) => Math.round(x * 1e5) / 1e5;
+/** @param {number} h */
+const clampH = (h) => Math.max(0, Math.min(100, h));
+
+/** Flow added by hype above HYPE_PUSH_AT (crowds pile in). @param {number} H @param {number} sM @param {number} vol */
+export const hypePush = (H, sM, vol) => (H > T.HYPE_PUSH_AT ? T.HYPE_PUSH * sM * ((H - T.HYPE_PUSH_AT) / 40) * vol : 0);
+
+/** This tick's slice of a squeeze (or the dump after it), added to D. @param {TickerState} k */
+function squeezeStep(k) {
+  const q = k.sq;
+  if (!q) return 0;
+  const x = q.left / q.n;
+  q.left -= x;
+  q.n--;
+  if (q.n <= 0) {
+    if (q.up) {
+      // The squeeze ends: the crowd leaves and the price dumps most of the run.
+      k.sq = { up: false, left: -q.tot * q.dump, n: T.MARKET_TICKS, tot: q.tot, dump: q.dump };
+      k.H = 25;
+    } else k.sq = null;
+  }
+  return x;
+}
+
+/** End of each hourly candle: hype, short interest, squeeze trigger. @param {State} s */
+function hourEnd(s) {
+  const rs = s.rng.market;
+  for (const id of TICKER_IDS) {
+    const c = TICKERS[id];
+    const C = T.CLASS[c.cls];
+    const k = s.tickers[id];
+    const b = k.h1[k.h1.length - 1];
+    // Typical hourly move: the class's median day (tuned) as a σ, spread over the session.
+    const sigH = ((T.CLASS_TARGET[c.cls] / 0.6745) * T.REGIME[s.market.regime].vol) / Math.sqrt(HOURS_PER_DAY);
+    const z = Math.abs(Math.log(b[3] / b[0])) / sigH;
+    const sdM = C.sM / Math.sqrt(1 - C.rho ** 2);
+    k.H = clampH(k.H * T.HYPE_DECAY_HOUR + T.HYPE_BASE_HOUR
+      + Math.min(T.HYPE_MOVE_CAP, T.HYPE_MOVE * Math.max(0, z - 1) ** 2)
+      + Math.min(T.HYPE_FLOW_CAP, T.HYPE_FLOW * Math.max(0, k.M / sdM - 1)));
+    k.SI = Math.max(0, Math.min(0.5, k.SI + (C.si - k.SI) * T.SI_PULL_HOUR + normal(rs) * T.SI_NOISE_HOUR));
+    const u = rand(rs);
+    if (c.cls === 'index' || k.sq || k.SI <= T.SQ_SI || k.H <= T.SQ_H || k.d1.length < 2) continue;
+    if (k.px / k.d1[k.d1.length - 2][3] - 1 <= T.SQ_RUN || u >= T.SQ_CHANCE) continue;
+    const tot = 0.4 + rand(rs) * 1.1;
+    const n = Math.round(T.MARKET_TICKS * (1 + rand(rs) * 4));
+    k.sq = { up: true, left: tot, n, tot, dump: 0.5 + rand(rs) * 0.3 };
+    k.SI /= 2;
   }
 }
 
@@ -207,7 +275,7 @@ export function closeDay(s) {
     const k = s.tickers[id];
     const cls = TICKERS[id].cls;
     if ((cls === 'penny' || cls === 'coin') && k.px < T.PENNY_SPLIT_BELOW) reverseSplit(s, id);
-    k.d1.push([k.o, k.h, k.l, k.px, k.v]);
+    k.d1.push([k.o, k.h, k.l, k.px, k.v, r5(k.lf)]);
     if (k.d1.length > T.D1_CAP) k.d1.splice(0, k.d1.length - T.D1_CAP);
   }
 }
@@ -221,6 +289,8 @@ function reverseSplit(s, id) {
   k.lf += Math.log(10);
   for (const key of /** @type {const} */ (['px', 'o', 'h', 'l', 'pc'])) k[key] *= 10;
   for (const arr of [k.m5, k.h1, k.d1]) for (const b of arr) for (let i = 0; i < 4; i++) b[i] *= 10;
+  for (const b of k.h1) b[6] = r5(b[6] + Math.log(10));
+  for (const b of k.d1) b[5] = r5(b[5] + Math.log(10));
   k.shares = Math.round(k.shares / 10);
   const p = s.positions[id];
   if (p) {
@@ -234,27 +304,6 @@ function reverseSplit(s, id) {
   s.orders = s.orders.filter((o) => o.sym !== id);
   s.news.push({ id: s.nextId++, day: s.day, tick: s.tick, vis: -1, sym: id, text: `${TICKERS[id].name} does a 1-for-10 reverse split`, I: 0, kind: 'news' });
 }
-
-/**
- * Model variance of the log return over `days` trading days (fractions allowed), in today's regime.
- * Honest: the same model that moves prices. Used by options and the forecast tools.
- * @param {State} s @param {string} id @param {number} days
- */
-export function fwdVar(s, id, days) {
-  const c = TICKERS[id];
-  const C = T.CLASS[c.cls];
-  const v2 = T.REGIME[s.market.regime].vol ** 2;
-  const perm = permVarDaily(id) * (v2 / REG_STATS.ev2) * days;
-  const tickVar = v2 * REG_STATS.vc2 * (C.sD ** 2 + (c.beta * T.MKT_SIGMA * (1 - T.MKT_PERM)) ** 2 + (c.gamma * T.SECTOR_SIGMA * (1 - T.SECTOR_PERM)) ** 2);
-  const statVar = tickVar / (1 - (1 - C.kappa) ** 2);
-  const flowVar = (C.sM ** 2 * v2 * REG_STATS.vc2) / (1 - C.rho ** 2) / (C.kappa ** 2);
-  const h = Math.max(1, days * T.MARKET_TICKS);
-  const temp = 2 * (statVar + flowVar * 0.5) * (1 - (1 - C.kappa) ** h);
-  return perm + temp;
-}
-
-/** Model daily volatility (log σ) in the current regime. @param {State} s @param {string} id */
-export const dailySigma = (s, id) => Math.sqrt(fwdVar(s, id, 1));
 
 /**
  * Current bid/ask in cents.

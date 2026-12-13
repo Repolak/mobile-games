@@ -6,6 +6,7 @@ import { regimeStep, openDay, marketTick, closeDay } from './market.js';
 import { overnightNews, rollTickNews } from './news.js';
 import { checkOrders, cancelAll, marginCheck, chargeFinancing } from './orders.js';
 import { expireOptions } from './options.js';
+import { trackAlerts } from './alerts.js';
 import { equity, netWorth, pendingTransfers } from './portfolio.js';
 import { rollEvent } from './events.js';
 import { MILESTONES } from './progression.js';
@@ -134,6 +135,7 @@ export function openMarket(s) {
 /** One market minute. @param {State} s */
 export function advanceTick(s) {
   if (s.phase !== 'market') return;
+  trackAlerts(s);
   rollTickNews(s);
   marketTick(s);
   checkOrders(s);
