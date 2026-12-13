@@ -60,11 +60,11 @@ export const LIFE_EVENTS = [
   },
   {
     id: 'insomnia', w: 4, when: (s) => s.life.stress >= 75, text: "You can't sleep. Candles flash when you close your eyes.",
-    choices: [{ label: 'Take a night off screens', fx: { stress: -12, energy: 10 } }, { label: 'Push through', fx: { stress: 5, xp: 5 } }],
+    choices: [{ label: 'Take a night off screens', fx: { stress: -12, energy: 10 } }, { label: 'Push through', fx: { stress: 5, xp: 50 } }],
   },
   {
-    id: 'mentor', w: 1, when: (s) => s.life.xp >= 50, text: 'An old floor trader at the café offers to show you a few tricks.',
-    choices: [{ label: 'Buy them a coffee ($10)', fx: { bank: -1000, xp: 25 } }, { label: 'No thanks', fx: {} }],
+    id: 'mentor', w: 1, when: (s) => s.prog.level >= 2, text: 'An old floor trader at the café offers to show you a few tricks.',
+    choices: [{ label: 'Buy them a coffee ($10)', fx: { bank: -1000, xp: 250 } }, { label: 'No thanks', fx: {} }],
   },
   {
     id: 'wallet', w: 1, text: 'You lose your wallet on the train.',
@@ -84,7 +84,7 @@ export const LIFE_EVENTS = [
   },
   {
     id: 'book', w: 2, text: 'A library book on market history catches your eye.',
-    choices: [{ label: 'Read it tonight', fx: { xp: 12, energy: -8 } }, { label: 'Maybe later', fx: {} }],
+    choices: [{ label: 'Read it tonight', fx: { xp: 120, energy: -8 } }, { label: 'Maybe later', fx: {} }],
   },
   {
     id: 'itch', w: 4, when: (s) => s.gamble.habit > 40, text: 'Your phone buzzes: "Free $50 casino credit, tonight only!"',

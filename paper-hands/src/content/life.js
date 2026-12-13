@@ -38,7 +38,7 @@ export const UPGRADES = [
  * @type {{id:string, name:string, desc:string, energy:number, cost?:number, need?:string, fx:Fx}[]}
  */
 export const ACTIONS = [
-  { id: 'study', name: 'Study charts', desc: '+6 skill XP', energy: 15, fx: { xp: 6, stress: 2 } },
+  { id: 'study', name: 'Study charts', desc: '+60 XP', energy: 15, fx: { xp: 60, stress: 2 } },
   { id: 'class', name: 'Go to class', desc: 'Work toward your certificate', energy: 15, need: 'course', fx: { stress: 3 } },
   { id: 'worklate', name: 'Work late', desc: 'Impress the boss (promotions)', energy: 20, need: 'job', fx: { stress: 5 } },
   { id: 'gym', name: 'Gym', desc: '+Health, −stress', energy: 15, fx: { health: 4, stress: -8, mood: 2 } },

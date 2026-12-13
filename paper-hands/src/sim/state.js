@@ -8,7 +8,7 @@ import { pregenHistory, beginDay } from './day.js';
 import { newWeek } from './gamble.js';
 import { TEAMS } from '../content/social.js';
 
-export const SCHEMA = 10;
+export const SCHEMA = 11;
 
 /**
  * @typedef {Object} TickerState
@@ -105,13 +105,11 @@ export const SCHEMA = 10;
 /**
  * @typedef {Object} Life
  * @property {number} energy @property {number} stress @property {number} health @property {number} mood
- * @property {number} xp
  * @property {string} housing @property {string} food @property {number} rentMult
  * @property {number} missedRent @property {number} hospital
  * @property {number[]} burnouts days a burnout happened
  * @property {Job|null} job
  * @property {Record<string, boolean>} upgrades
- * @property {number} tradeXpToday
  * @property {boolean} quit
  */
 
@@ -123,8 +121,21 @@ export const SCHEMA = 10;
  * @property {{label:string, amt:number}[]} income
  * @property {number} trades @property {number} realized
  * @property {number} gamble gambling result today
+ * @property {number} xp XP earned today
  * @property {{energy:number, stress:number, health:number, mood:number}} stats0
  * @property {string[]} notes
+ */
+
+/**
+ * @typedef {Object} Prog
+ * @property {number} xp XP toward the next level @property {number} xpTotal lifetime XP
+ * @property {number} level @property {number} points unspent skill points
+ * @property {number} rep reputation 0-100 @property {number} repBase earned rep @property {number} repWealth rep from net worth
+ * @property {Record<string, number>} dreams day each dream came true
+ * @property {Record<string, number>} firsts day of each small first
+ * @property {number} tradeXp @property {number} lessonXp today's XP from trades (capped)
+ * @property {{pnl:number, eq0:number, days:number, week:number}} wk this trading week
+ * @property {number} boostUntil Comeback Kid XP boost ends (day) @property {number} respecYear
  */
 
 /**
@@ -156,7 +167,6 @@ export const SCHEMA = 10;
  * @property {Today} today
  * @property {Object|null} summary
  * @property {{t:string, text:string}[]} msgs
- * @property {Record<string, number>} milestones day each was reached
  * @property {{reason:string, day:number, net:number}|null} over
  * @property {number[]} history net worth at each day's end
  * @property {Record<string, boolean>} certs finished courses
@@ -166,6 +176,9 @@ export const SCHEMA = 10;
  * @property {Gamble} gamble
  * @property {Social} social
  * @property {Record<string, boolean>} nodes skill tree nodes owned (DESIGN §9)
+ * @property {Prog} prog XP, level, points, reputation, dreams
+ * @property {Record<string, boolean>} flags one-off facts dreams look at (tenBagger, greenWeek, quitRich…)
+ * @property {{kind:string, id:string}[]} moments big moments for the UI to show (level up, dream)
  * @property {{feed:number, monitors:number}} gear bought tool upgrades (data feed tier 0-4, monitors 0-3)
  * @property {Record<string, number>} perks legacy perk points spent (DESIGN §13.3)
  * @property {{sym:string, setup:string, dir:number, p:number, tgt:number, px:number, at:number, end:number, hit:number}[]} alerts setup alerts fired (hit: -1 open, 0 miss, 1 hit)
@@ -198,22 +211,24 @@ export function newGame(seed) {
     news: [],
     scheduled: [],
     life: {
-      energy: 80, stress: 20, health: 70, mood: 50, xp: 0,
+      energy: 80, stress: 20, health: 70, mood: 50,
       housing: 'room', food: 'normal', rentMult: 1, missedRent: 0, hospital: 0, burnouts: [],
       job: { career: 'office', level: 0, perf: 0, days: 0, warnings: 0, sickUsed: 0, sickYear: 1, worked: 0, accrued: 0 },
-      upgrades: {}, tradeXpToday: 0, quit: false,
+      upgrades: {}, quit: false,
     },
     schedule: 'work',
     slots: 0,
     pendingEvent: null,
     cooldowns: {},
-    today: { startNet: 0, eq0: 0, xferOut: 0, pnl: 0, bills: [], income: [], trades: 0, realized: 0, gamble: 0, stats0: { energy: 0, stress: 0, health: 0, mood: 0 }, notes: [] },
+    today: { startNet: 0, eq0: 0, xferOut: 0, pnl: 0, bills: [], income: [], trades: 0, realized: 0, gamble: 0, xp: 0, stats0: { energy: 0, stress: 0, health: 0, mood: 0 }, notes: [] },
     summary: null,
     msgs: [],
-    milestones: {},
     over: null,
     history: [],
     nodes: {},
+    prog: { xp: 0, xpTotal: 0, level: 0, points: 0, rep: 0, repBase: 0, repWealth: 0, dreams: {}, firsts: {}, tradeXp: 0, lessonXp: 0, wk: { pnl: 0, eq0: 0, days: 0, week: -1 }, boostUntil: -1, respecYear: 0 },
+    flags: {},
+    moments: [],
     gear: { feed: 0, monitors: 0 },
     perks: {},
     alerts: [],
@@ -241,7 +256,19 @@ function lifeExtras() {
 
 /** Version-to-version upgrades within v2. Key = schema the save has; fn upgrades it by one. */
 /** @type {Record<number, (s: any) => void>} */
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  /** 10 → 11: XP, levels, tree points and dreams (M3). Old XP and milestones are dropped. */
+  10: (/** @type {any} */ s) => {
+    const fresh = newGame(1);
+    s.prog = fresh.prog;
+    s.flags = {};
+    s.moments = [];
+    s.today.xp = 0;
+    delete s.milestones;
+    delete s.life.xp;
+    delete s.life.tradeXpToday;
+  },
+};
 
 /** Oldest save this build can load. v1 saves (schema < 10) start a fresh run (DESIGN §18.1). */
 export const MIN_SCHEMA = 10;

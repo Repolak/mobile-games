@@ -3,7 +3,7 @@
 import { T } from './tuning.js';
 import { chance, pick } from './rng.js';
 import { NAMES, TRAITS, TRAIT_IDS } from '../content/social.js';
-import { msg, payBill, addIncome, clamp, fmtUsd } from './life.js';
+import { msg, payBill, addIncome, clamp, fmtUsd, clampS } from './life.js';
 
 /** @typedef {import('./state.js').State} State */
 
@@ -18,7 +18,7 @@ export function goOut(s) {
   const so = s.social;
   so.friends = pct(so.friends + 3);
   if (so.partner) return;
-  const p = 0.18 + s.life.mood / 500 + so.friends / 600 + (s.fin.car ? 0.04 : 0);
+  const p = (0.18 + s.life.mood / 500 + so.friends / 600 + (s.fin.car ? 0.04 : 0)) * (s.nodes.CH1 ? 1.2 : 1);
   if (!chance(s.rng.life, p)) { msg(s, 'info', 'Fun night out. Nobody special, though.'); return; }
   const name = pick(s.rng.life, NAMES);
   const trait = pick(s.rng.life, TRAIT_IDS);
@@ -69,7 +69,7 @@ export function partnerAct(s, act, big) {
     p.stage = 'married';
     p.love = pct(p.love + (big ? 15 : 6));
     s.life.mood = clamp(s.life.mood + (big ? 25 : 15));
-    s.life.stress = clamp(s.life.stress - 15);
+    s.life.stress = clampS(s, s.life.stress - 15);
     msg(s, 'good', `You married ${p.name}! 💍`);
     s.today.notes.push(`Married ${p.name}`);
     return null;
@@ -90,7 +90,7 @@ function endRelationship(s, text) {
   }
   s.social.partner = null;
   s.life.mood = clamp(s.life.mood - 25);
-  s.life.stress = clamp(s.life.stress + 15);
+  s.life.stress = clampS(s, s.life.stress + 15);
   msg(s, 'bad', text);
   s.today.notes.push('Breakup');
 }
@@ -98,18 +98,18 @@ function endRelationship(s, text) {
 /** Every night. @param {State} s */
 export function nightly(s) {
   const so = s.social;
-  so.friends = pct(so.friends - T.FRIEND_DECAY);
+  so.friends = pct(so.friends - T.FRIEND_DECAY * (s.nodes.CH2 ? 0.6 : 1));
   if (so.friends < 20) s.life.mood = clamp(s.life.mood - 0.5);
   if (so.friends > 70) s.life.mood = clamp(s.life.mood + 0.4);
   const p = so.partner;
   if (!p) return;
-  let d = -T.LOVE_DECAY;
+  let d = -T.LOVE_DECAY * (s.nodes.CH6 ? 0.6 : 1);
   if (p.trait === 'spender' && s.day - p.lastDate > 7) d -= 0.5;
   if (p.trait === 'chill' && s.life.stress > 70) d -= 0.6;
   if (p.stage !== 'dating') d += 0.2;
   p.love = pct(p.love + d);
   s.life.mood = clamp(s.life.mood + (p.love > 60 ? 0.6 : p.love < 30 ? -0.5 : 0.2));
-  if (p.love < 30 && s.life.stress > 0) s.life.stress = clamp(s.life.stress + 0.5);
+  if (p.love < 30 && s.life.stress > 0) s.life.stress = clampS(s, s.life.stress + 0.5);
   if (p.love <= 8) endRelationship(s, `${p.name} left you. Things had been bad for a while.`);
 }
 

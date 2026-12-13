@@ -15,7 +15,7 @@ import { playDays } from './helpers.js';
 /** Morning → market open, skill high enough for options. @param {number} seed */
 function openWithSkill(seed) {
   const s = newGame(seed);
-  s.life.xp = T.SKILL_XP[5];
+  s.prog.level = 5;
   s.cash = 5000000;
   s.life.job = null;
   s.schedule = 'trader';
@@ -47,9 +47,9 @@ test('options: locked below the skill level, buy then sell back', () => {
   const s = openWithSkill(41);
   const k = strikes(s, 'MKT')[2];
   const exp = expiryDay(s, 0);
-  s.life.xp = 0;
+  s.prog.level = 0;
   assert.equal(applyCommand(s, { type: 'opt', act: 'buy', sym: 'MKT', kind: 'call', strike: k, exp, qty: 1 }).ok, false);
-  s.life.xp = T.SKILL_XP[5];
+  s.prog.level = 5;
   const c0 = s.cash;
   assert.ok(applyCommand(s, { type: 'opt', act: 'buy', sym: 'MKT', kind: 'call', strike: k, exp, qty: 2 }).ok);
   assert.equal(s.opts.length, 1);

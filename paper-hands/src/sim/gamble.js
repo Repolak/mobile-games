@@ -6,7 +6,7 @@ import { chance, rand, randInt, normal } from './rng.js';
 /** Whole number lo..hi inclusive. @param {number[]} rs @param {number} lo @param {number} hi */
 const between = (rs, lo, hi) => lo + randInt(rs, hi - lo + 1);
 import { TEAMS } from '../content/social.js';
-import { msg, addIncome, clamp, fmtUsd } from './life.js';
+import { msg, addIncome, clamp, fmtUsd, clampS } from './life.js';
 import { dateOf } from './clock.js';
 
 /** @typedef {import('./state.js').State} State */
@@ -25,7 +25,7 @@ function canPlay(s) {
     if (s.slots <= 0) return 'No time left tonight';
     s.slots--;
     s.gamble.visit = s.day;
-    s.gamble.habit = Math.min(100, s.gamble.habit + 3);
+    s.gamble.habit = Math.min(100, s.gamble.habit + (s.nodes.NV20 ? 1.5 : 3));
   }
   return null;
 }
@@ -44,10 +44,10 @@ function settle(s, bet, back, label) {
   const net = back - bet;
   s.gamble.net += net;
   s.today.gamble += net;
-  s.gamble.habit = Math.min(100, s.gamble.habit + 0.4);
+  s.gamble.habit = Math.min(100, s.gamble.habit + (s.nodes.NV20 ? 0.2 : 0.4));
   const scale = Math.max(50000, s.bank);
   if (net > 0) s.life.mood = clamp(s.life.mood + Math.min(10, (40 * net) / scale));
-  else s.life.stress = clamp(s.life.stress + Math.min(6, (25 * -net) / scale));
+  else if (!s.nodes.NV20) s.life.stress = clampS(s, s.life.stress + Math.min(6, (25 * -net) / scale));
   s.gamble.last = { label, net };
 }
 
@@ -207,7 +207,7 @@ export function placeBet(s, game, side, amt) {
   if (g.bets.length >= 10) return 'Max 10 bets a week';
   s.bank -= amt;
   g.bets.push({ game, side, amt, odds: side === 0 ? gm.oa : gm.ob });
-  g.habit = Math.min(100, g.habit + 1);
+  g.habit = Math.min(100, g.habit + (s.nodes.NV20 ? 0.5 : 1));
   msg(s, 'info', `Bet ${fmtUsd(amt)} on the ${TEAMS[side === 0 ? gm.a : gm.b][0]}.`);
   return null;
 }
@@ -229,8 +229,8 @@ export function playWeek(s) {
     g.net += net;
     s.today.gamble += net;
     msg(s, net >= 0 ? 'good' : 'bad', `Sports bets: ${net >= 0 ? 'won' : 'lost'} ${fmtUsd(Math.abs(net))} this weekend.`);
-    if (net < 0) s.life.stress = clamp(s.life.stress + Math.min(8, (30 * -net) / Math.max(50000, s.bank)));
-    else s.life.mood = clamp(s.life.mood + Math.min(10, (40 * net) / Math.max(50000, s.bank)));
+    if (net < 0 && !s.nodes.NV20) s.life.stress = clampS(s, s.life.stress + Math.min(8, (30 * -net) / Math.max(50000, s.bank)));
+    else if (net >= 0) s.life.mood = clamp(s.life.mood + Math.min(10, (40 * net) / Math.max(50000, s.bank)));
   }
   newWeek(s);
 }

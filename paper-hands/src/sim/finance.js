@@ -3,7 +3,7 @@
 import { T } from './tuning.js';
 import { chance, normal, rand } from './rng.js';
 import { CARS, PROPERTIES, BUSINESSES, BIZ_MAX_LEVEL, BIZ_LEVEL_MULT } from '../content/assets.js';
-import { msg, payBill, addIncome, fmtUsd, clamp } from './life.js';
+import { msg, payBill, addIncome, fmtUsd, clamp, clampS } from './life.js';
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {import('./state.js').Loan} Loan */
@@ -34,7 +34,7 @@ export function loanRate(s, kind) {
   const min = { mortgage: 620, auto: 560, student: 450, personal: 580 }[kind];
   if (c < min) return null;
   const base = { mortgage: 0.06, auto: 0.07, student: 0.055, personal: 0.11 }[kind];
-  return Math.round((base + Math.max(0, 760 - c) * 0.0003) * 10000) / 10000;
+  return Math.round((Math.max(0.01, base + Math.max(0, 760 - c) * 0.0003 - (s.nodes.HU15 ? 0.0075 : 0))) * 10000) / 10000;
 }
 
 /** Monthly payment for an amortized loan. @param {number} amt @param {number} rate @param {number} months */
@@ -291,7 +291,7 @@ export function monthly(s) {
   for (const x of f.biz) {
     const b = bizDef(x.id);
     if (!b) continue;
-    const p = Math.round(bizProfit(x) * (1 + normal(rs) * b.sd));
+    const p = Math.round(bizProfit(x) * (s.nodes.HU6 ? 1.15 : 1) * (1 + normal(rs) * b.sd));
     x.last = p;
     if (p >= 0) addIncome(s, p, `${b.name} profit`);
     else payBill(s, -p, `${b.name} loss`);
@@ -301,5 +301,5 @@ export function monthly(s) {
   if (late) { creditAdd(s, -35); msg(s, 'bad', 'Late loan payment. Your credit score dropped.'); }
   else if (s.debt > 0) creditAdd(s, s.debt > 500000 ? -12 : -4);
   else creditAdd(s, f.loans.length ? 7 : 4);
-  if (s.debt > 0 || late) s.life.stress = clamp(s.life.stress + 2);
+  if (s.debt > 0 || late) s.life.stress = clampS(s, s.life.stress + 2);
 }

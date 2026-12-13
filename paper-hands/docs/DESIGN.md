@@ -1121,3 +1121,9 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M2: earnings read combines every hourly reading since the surprise was set | One reading at a time made run-up alerts ~7 pts overconfident (they fire on the first lucky hour) |
 | 2026-12-13 | M2: hype z uses the class median day as σ; squeezes and the dump after go into D (temporary) | Model σ was off; a squeeze is not news about value |
 | 2026-12-13 | M2: options use the exact model variance | The M1 daily-vol formula overstated vol 15–45% (options were overpriced). Re-run balance in M10 |
+| 2026-12-13 | M3: saves go to schema 11 (adds `prog`, `flags`, `moments`); a schema 10 dev save keeps its run but restarts XP | M2 saves have no progression data |
+| 2026-12-13 | M3: stop orders open at level 0; the old "no slippage at skill 10" is gone | §5.1 lists stops at level 0; slippage perks belong to the tree |
+| 2026-12-13 | M3: a prerequisite may sit in the same tier (HU13 → HU14) | §9.4 table has it that way |
+| 2026-12-13 | M3: node effects wired now: NV1 3 4 5 6 7 9 10 13 19 20 22, HU1 2 3 4 5 6 10 15, CH1 2 4 5 6 7 12 15, plus the M2 Chart Sight tools. The rest arrive with their systems (M4–M8). HU8/CH8 discounts wait for the M6/M8 shops so the shown price matches the paid price | Each effect lives in the system it changes |
+| 2026-12-13 | M3: Me tab is a 6th tab until M9b merges tabs to 5; it already uses the swipe-page frame (`ui/pager.js`) | Build the new UI once |
+| 2026-12-13 | Open for M10: studying every free evening reaches ~level 20 in year 1 (target 10) | Bots study whenever they have energy; pace with the smart bot |

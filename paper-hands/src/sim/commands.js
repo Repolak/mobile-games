@@ -4,8 +4,8 @@ import { T } from './tuning.js';
 import { TICKERS } from '../content/tickers.js';
 import { HOUSING, FOOD, UPGRADES } from '../content/life.js';
 import { execute } from './orders.js';
-import { equity, maintenance, shortMV } from './portfolio.js';
-import { skillLevel } from './progression.js';
+import { equity, maintenance, shortMV, netWorth } from './portfolio.js';
+import { skillLevel, buyNode, respec, cpi } from './progression.js';
 import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd } from './life.js';
 import { chooseEvent } from './events.js';
 import { openMarket, sleep, nextDay } from './day.js';
@@ -38,7 +38,8 @@ import { buyOption, sellOption } from './options.js';
  *  | {type:'bet', game:number, side:number, amt:number}
  *  | {type:'partner', act:'movein'|'propose'|'breakup', big?:boolean}
  *  | {type:'opt', act:'buy', sym:string, kind:'call'|'put', strike:number, exp:number, qty:number}
- *  | {type:'opt', act:'sell', id:number, qty:number}} Command
+ *  | {type:'opt', act:'sell', id:number, qty:number}
+ *  | {type:'node', id:string} | {type:'respec'}} Command
  */
 
 /** @param {unknown} n */
@@ -78,9 +79,8 @@ function run(s, c) {
     case 'order': {
       const def = TICKERS[c.sym];
       if (!def) return 'Unknown ticker';
-      if (skillLevel(s) < def.unlock) return `Unlocks at skill ${def.unlock}`;
+      if (skillLevel(s) < def.unlock) return `Unlocks at level ${def.unlock}`;
       if (!isPosInt(c.qty) || c.qty > 1e7) return 'Quantity must be a whole number';
-      if (c.kind === 'stop' && skillLevel(s) < 2) return 'Stop orders unlock at skill 2';
       const a = access(s);
       if (a.mode === 'no') return a.why;
       if (c.kind === 'market') {
@@ -164,13 +164,16 @@ function run(s, c) {
       addIncome(s, l.job.accrued, 'Final paycheck');
       l.job = null;
       l.quit = true;
+      if (netWorth(s) >= T.QUIT_RICH * cpi(s)) s.flags.quitRich = true;
       if (s.phase === 'morning' || s.phase === 'market') s.schedule = 'trader';
       msg(s, 'good', 'You quit your job. Full-time trader now!');
       return null;
     }
+    case 'node': return buyNode(s, c.id);
+    case 'respec': return respec(s, netWorth(s));
     case 'margin': {
       if (c.on) {
-        if (skillLevel(s) < 4) return 'Margin unlocks at skill 4';
+        if (skillLevel(s) < 4) return 'Margin unlocks at level 4';
         if (equity(s) < T.MARGIN_MIN_EQUITY) return `Margin needs ${fmtUsd(T.MARGIN_MIN_EQUITY)} in the broker account`;
         s.marginOn = true;
         msg(s, 'info', 'Margin on: 2× buying power and short selling.');

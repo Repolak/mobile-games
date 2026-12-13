@@ -55,7 +55,7 @@ export function newsScreen() {
         .join('');
       setHtml(root, `
         <h2>News</h2>
-        <p class="muted small">You see headlines ${delay ? `${delay} min after they hit the market. Skill and a faster phone cut the delay.` : 'the moment they hit.'}</p>
+        <p class="muted small">You see headlines ${delay ? `${delay} min after they hit the market. Levels and a faster feed cut the delay.` : 'the moment they hit.'}</p>
         <div class="news">${feed || '<div class="muted">Quiet so far.</div>'}</div>
         <h3>Next earnings</h3>
         <div class="cal">${cal}</div>`);

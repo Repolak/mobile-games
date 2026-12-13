@@ -258,7 +258,7 @@ const usd = (/** @type {number} */ c) => `$${Math.round(c / 100).toLocaleString(
 
 const t0 = Date.now();
 console.log(`seeds ${s0}-${s1}, ${years} years`);
-console.log('bot        p10        median     p90        bust%  burnouts  skill  jobless%  index/yr');
+console.log('bot        p10        median     p90        bust%  burnouts  level  jobless%  index/yr');
 for (const bot of botNames) {
   const rows = [];
   for (let seed = s0; seed <= s1; seed++) rows.push(play(bot, seed));

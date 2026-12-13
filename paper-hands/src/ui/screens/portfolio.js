@@ -108,7 +108,7 @@ export function portfolioScreen() {
         const val = q.bid * o.qty;
         return `<div class="lrow"><b>${o.sym}</b><span>${o.qty} × ${usd(o.strike)} ${o.kind}<br><span class="small muted">exp ${fmtDate(o.exp)}</span></span>
           <span class="num ${dir(val - o.cost)}">${signed(val - o.cost)}</span><button class="ghost" data-act="osell:${o.id}" ${S.phase !== 'market' ? 'disabled' : ''}>Sell ${usdShort(val)}</button></div>`;
-      }).join('') || `<div class="muted small">${has(S, T.OPT_SKILL) ? 'None. Market tab → Options… to bet on a big move.' : `Unlocks at trading skill ${T.OPT_SKILL}.`}</div>`);
+      }).join('') || `<div class="muted small">${has(S, T.OPT_SKILL) ? 'None. Market tab → Options… to bet on a big move.' : `Unlocks at level ${T.OPT_SKILL}.`}</div>`);
 
       setHtml(ordEl, S.orders.map((o) => `<div class="lrow">
           <b>${o.sym}</b><span>${o.type} ${o.side} ${o.qty}</span><span class="num">${usd(o.price)}</span>

@@ -2,8 +2,8 @@
 /** Life tab: evening actions, stats, skill, job, home, food, shop, milestones. */
 import { T } from '../../sim/tuning.js';
 import { HOUSING, FOOD, UPGRADES, ACTIONS } from '../../content/life.js';
-import { skillLevel, UNLOCKS, MILESTONES, lifeRating } from '../../sim/progression.js';
-import { housingOf, rentOf, needWhy } from '../../sim/life.js';
+import { lifeRating } from '../../sim/progression.js';
+import { housingOf, rentOf, needWhy, tilted } from '../../sim/life.js';
 import { dateCost } from '../../sim/people.js';
 import { upcomingHtml } from '../upcoming.js';
 import { dateOf } from '../../sim/clock.js';
@@ -42,11 +42,6 @@ export function lifeScreen() {
       if (key === lastKey) return;
       lastKey = key;
       const l = S.life;
-      const lv = skillLevel(S);
-      const nextXp = T.SKILL_XP[lv + 1];
-      const prevXp = T.SKILL_XP[lv];
-      const xpPct = nextXp ? ((l.xp - prevXp) / (nextXp - prevXp)) * 100 : 100;
-      const next = UNLOCKS.find((u) => u.lv === lv + 1);
       const d = dateOf(S.day);
 
       let tonight = '';
@@ -66,20 +61,13 @@ export function lifeScreen() {
       const stat = (/** @type {string} */ n, /** @type {number} */ v, /** @type {string} */ cls, /** @type {string} */ hint) =>
         `<div class="stat"><span>${n}</span>${bar(v, cls)}<b class="num">${Math.round(v)}</b><em>${hint}</em></div>`;
       const stats = `<div class="panel">
-        ${stat('Energy', l.energy, 'en', l.energy < T.TILT_ENERGY ? 'Tired: clumsy trades' : '')}
+        ${stat('Energy', l.energy, 'en', tilted(S) ? 'Tired: clumsy trades' : '')}
         ${stat('Stress', l.stress, 'st', l.stress >= 80 ? 'Burnout risk!' : '')}
         ${stat('Health', l.health, 'he', l.health < 30 ? 'Sleep helps less' : '')}
         ${stat('Mood', l.mood, 'mo', '')}
-        <div class="row small muted"><span>Age ${T.START_AGE + d.year - 1} · Year ${d.year} of 5</span><span>Life rating ${lifeRating(S)}</span></div>
+        <div class="row small muted"><span>Age ${T.START_AGE + d.year - 1}</span><span>Life rating ${lifeRating(S)}</span></div>
       </div>`;
 
-      const skill = `<div class="panel">
-        <div class="row"><b>Trading skill ${lv}</b><span class="muted num">${l.xp} XP</span></div>
-        ${bar(xpPct, 'xp')}
-        <p class="small">${next ? `Next at ${nextXp} XP: <b>${esc(next.text)}</b>` : 'Max level!'}</p>
-        <details><summary class="small muted">All unlocks</summary>
-          <ul class="unlocks">${UNLOCKS.map((u) => `<li class="${u.lv <= lv ? 'got' : ''}">${u.lv}. ${esc(u.text)}</li>`).join('')}</ul>
-        </details></div>`;
 
 
       const cur = housingOf(S);
@@ -101,11 +89,10 @@ export function lifeScreen() {
       const shop = `<div class="panel"><b>Shop</b><div class="list">${UPGRADES.map((u) => `<div class="lrow"><span><b>${esc(u.name)}</b><br><span class="small muted">${esc(u.desc)}</span></span>
         ${l.upgrades[u.id] ? '<span class="pill">Owned</span>' : `<button class="ghost" data-act="buy:${u.id}" ${u.cost > S.bank ? 'disabled' : ''}>${usdShort(u.cost)}</button>`}</div>`).join('')}</div></div>`;
 
-      const miles = `<div class="panel"><b>Milestones</b><ul class="miles">${MILESTONES.map((m) => `<li class="${S.milestones[m.id] !== undefined ? 'got' : ''}">${esc(m.label)}</li>`).join('')}</ul></div>`;
 
       const settings = `<div class="panel row"><button data-act="sound">${isMuted() ? 'Sound: off' : 'Sound: on'}</button><button data-act="new">New game</button></div>`;
 
-      setHtml(root, upcomingHtml(S) + tonight + stats + debt + skill + home + food + shop + miles + settings);
+      setHtml(root, upcomingHtml(S) + tonight + stats + debt + home + food + shop + settings);
     },
   };
 }

@@ -147,7 +147,6 @@ export const T = {
   WORK_STRESS: 5,
   PART_STRESS: 3,
   TRADE_ENERGY: 1,
-  TRADE_XP_CAP: 2,
   STRESS_DECAY: 0.06,
   STRESS_FLOOR: 15,
   LOSS_STRESS: 300,
@@ -167,5 +166,23 @@ export const T = {
   EVENT_CHANCE: 0.2,
   EVENT_CHANCE_WEEKEND: 0.3,
   EVENT_COOLDOWN: 42,
-  SKILL_XP: [0, 30, 80, 160, 280, 450, 700, 1000, 1400, 1900, 2500],
+
+  // XP and levels (DESIGN §8)
+  XP_REQ_BASE: 150,
+  XP_REQ_EXP: 1.25,
+  XP_TRADE: 400,
+  XP_TRADE_MAXG: 0.5,
+  XP_OPT: 200,
+  XP_OPT_MAXG: 2,
+  XP_LESSON: 40,
+  XP_TRADE_CAP: 600,
+  XP_LESSON_CAP: 40,
+  /** Smallest closed position (cost) that earns trade XP: $100. */
+  XP_MIN_BASIS: 10000,
+  XP_WEEK_BASE: 50,
+  XP_WEEK_MULT: 1000,
+  XP_FIRST: 100,
+  /** Respec: share of net worth, once per game year (DESIGN §19). */
+  RESPEC_SHARE: 0.1,
+  QUIT_RICH: 5000000,
 };

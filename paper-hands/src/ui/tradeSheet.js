@@ -5,8 +5,7 @@ import { sneakRisk } from '../sim/career.js';
 import { TICKERS } from '../content/tickers.js';
 import { quote } from '../sim/market.js';
 import { buyingPower, qtyOf } from '../sim/portfolio.js';
-import { access } from '../sim/life.js';
-import { has } from '../sim/progression.js';
+import { access, tilted } from '../sim/life.js';
 import { fillPrice } from '../sim/orders.js';
 import { usd, esc, parseDollars } from './fmt.js';
 import { $, onTap, setText, setHtml } from './dom.js';
@@ -38,8 +37,8 @@ function build(ctx) {
   if (!sh) return;
   const el = $('sheet');
   const c = TICKERS[sh.sym];
-  const kinds = [['market', 'Market'], ['limit', 'Limit'], ...(has(ctx.S, 2) ? [['stop', 'Stop']] : [])];
-  const tired = ctx.S.life.energy < T.TILT_ENERGY;
+  const kinds = [['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']];
+  const tired = tilted(ctx.S);
   const st = tired ? 2 : 1;
   el.innerHTML = `
     <div class="sheet-bg" data-act="close"></div>

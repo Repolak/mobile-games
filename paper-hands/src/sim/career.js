@@ -5,7 +5,7 @@ import { chance, rand } from './rng.js';
 import { CAREERS, COURSES } from '../content/careers.js';
 import { dateOf } from './clock.js';
 import { skillLevel } from './progression.js';
-import { msg, addIncome, payBill, clamp, fmtUsd } from './life.js';
+import { msg, addIncome, payBill, clamp, fmtUsd, clampE, clampS } from './life.js';
 import { carOf, addLoan, loanRate } from './finance.js';
 
 /** @typedef {import('./state.js').State} State */
@@ -28,7 +28,7 @@ export const jobTitle = (s) => levelOf(s)?.title || 'Unemployed';
 /** Base pay for one full work day. @param {State} s */
 export function dayPay(s) {
   const lv = levelOf(s);
-  return lv ? Math.round((lv.pay * 12) / 252) : 0;
+  return lv ? Math.round((lv.pay * 12 * (s.nodes.HU1 ? 1.15 : 1)) / 252) : 0;
 }
 
 /** Does the player meet a level's school and skill needs? @param {State} s @param {Level} lv */
@@ -42,7 +42,7 @@ export function meets(s, lv) {
 export function needsText(s, lv) {
   const out = [];
   if (lv.req && !s.certs[lv.req]) out.push(COURSES[lv.req].name);
-  if (lv.skill && skillLevel(s) < lv.skill) out.push(`trading skill ${lv.skill}`);
+  if (lv.skill && skillLevel(s) < lv.skill) out.push(`level ${lv.skill}`);
   return out.join(' and ');
 }
 
@@ -74,7 +74,7 @@ export function applyJob(s, id) {
   if (cur && cur.career === id) return 'You already work there';
   s.appliedDay = s.day;
   const lv = entryLevel(s, id);
-  const odds = 0.55 + (s.life.mood > 60 ? 0.1 : 0) + (lv > 0 ? 0.1 : 0) + (s.social.friends > 60 ? 0.05 : 0);
+  const odds = 0.55 + (s.life.mood > 60 ? 0.1 : 0) + (lv > 0 ? 0.1 : 0) + (s.social.friends > 60 ? 0.05 : 0) + (s.nodes.HU2 ? 0.15 : 0) + (s.nodes.CH4 ? 0.1 : 0);
   if (!chance(s.rng.life, odds)) {
     msg(s, 'bad', `${c.name}: they went with someone else. Try again tomorrow.`);
     return null;
@@ -91,7 +91,7 @@ export const sneakRisk = (s) => careerOf(s)?.sneak ?? 0;
 
 /** Free evening slots tonight. @param {State} s @param {boolean} weekend */
 export function eveningSlots(s, weekend) {
-  if (weekend) return T.WEEKEND_SLOTS;
+  if (weekend) return T.WEEKEND_SLOTS + (s.nodes.CH15 ? 1 : 0);
   const c = careerOf(s);
   if (c && s.schedule === 'work') return c.evenings;
   return T.WEEKDAY_SLOTS;
@@ -104,8 +104,9 @@ export function afterWork(s) {
   const c = careerOf(s);
   const car = carOf(s);
   const carSave = car ? car.energy : 0;
+  if (j && c && s.schedule === 'sick' && s.nodes.NV4 && j.sickUsed <= 2) j.accrued += dayPay(s);
   if (!j || !c || (s.schedule !== 'work' && s.schedule !== 'part')) {
-    if (s.schedule !== 'hospital') l.energy = clamp(l.energy - T.HOME_ENERGY);
+    if (s.schedule !== 'hospital') l.energy = clampE(s, l.energy - T.HOME_ENERGY);
     return;
   }
   const part = s.schedule === 'part';
@@ -113,11 +114,11 @@ export function afterWork(s) {
   j.accrued += pay;
   j.worked++;
   j.days++;
-  l.energy = clamp(l.energy - (part ? c.energy * 0.7 : c.energy) + carSave);
-  l.stress = clamp(l.stress + (part ? c.stress * 0.6 : c.stress));
+  l.energy = clampE(s, l.energy - (part ? c.energy * 0.7 : c.energy) + carSave);
+  l.stress = clampS(s, l.stress + (part ? c.stress * 0.6 : c.stress));
   let gain = (part ? 1 : 2) + (l.energy > 50 ? 1 : 0) + (l.mood > 60 ? 1 : 0) - (l.stress > 80 ? 2 : 0);
   if (s.today.notes.some((n) => n.startsWith('Caught'))) gain -= 6;
-  j.perf = Math.max(0, Math.min(150, j.perf + gain));
+  j.perf = Math.max(0, Math.min(150, j.perf + (gain > 0 && s.nodes.HU10 ? gain * 1.3 : gain)));
   if (c.tips) {
     const tips = Math.round(dayPay(s) * 0.35 * (0.6 + rand(s.rng.life) * 0.8) * (1 + l.mood / 200));
     addIncome(s, tips, 'Tips');
@@ -130,7 +131,7 @@ export function promoteCheck(s) {
   const j = s.life.job;
   const c = careerOf(s);
   if (!j || !c || j.level >= c.levels.length - 1) return;
-  if (j.perf < T.PROMO_PERF || j.days < T.PROMO_DAYS || j.warnings >= 2) return;
+  if (j.perf < T.PROMO_PERF * (s.nodes.CH4 ? 0.9 : 1) || j.days < T.PROMO_DAYS || j.warnings >= 2) return;
   const next = c.levels[j.level + 1];
   if (!meets(s, next)) {
     if (j.days % 20 === 0) msg(s, 'info', `Your boss wants to promote you, but ${next.title} needs ${needsText(s, next)}.`);
@@ -186,7 +187,7 @@ export function attendClass(s) {
   if (!id) return;
   const c = COURSES[id];
   s.edu.done++;
-  if (s.edu.done >= c.sessions) {
+  if (s.edu.done >= (s.nodes.HU4 ? Math.ceil(c.sessions * 0.75) : c.sessions)) {
     s.certs[id] = true;
     s.edu = { course: null, done: 0 };
     msg(s, 'good', `You earned your ${c.name}!`);

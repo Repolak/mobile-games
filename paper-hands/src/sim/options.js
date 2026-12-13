@@ -8,8 +8,8 @@ import { T } from './tuning.js';
 import { TICKERS, OPTION_IDS } from '../content/tickers.js';
 import { modelVar, ticksDone } from './forecast.js';
 import { dateOf, isTradingDay } from './clock.js';
-import { skillLevel } from './progression.js';
-import { msg, clamp, fmtUsd } from './life.js';
+import { skillLevel, tradeXp, first } from './progression.js';
+import { msg, clamp, fmtUsd, clampE } from './life.js';
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {import('./state.js').OptPos} OptPos */
@@ -93,7 +93,7 @@ function book(s, r) {
  * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp @param {number} qty
  */
 export function buyOption(s, sym, kind, strike, exp, qty) {
-  if (skillLevel(s) < T.OPT_SKILL) return `Options unlock at skill ${T.OPT_SKILL}`;
+  if (skillLevel(s) < T.OPT_SKILL) return `Options unlock at level ${T.OPT_SKILL}`;
   if (!OPTION_IDS.includes(sym)) return 'No options on this stock';
   if (s.phase !== 'market') return 'Options trade while the market is open';
   if (kind !== 'call' && kind !== 'put') return 'Pick call or put';
@@ -109,8 +109,8 @@ export function buyOption(s, sym, kind, strike, exp, qty) {
   pos.qty += qty;
   pos.cost += cost;
   s.today.trades++;
-  s.life.energy = clamp(s.life.energy - T.TRADE_ENERGY);
-  if (s.life.tradeXpToday < T.TRADE_XP_CAP) { s.life.xp++; s.life.tradeXpToday++; }
+  s.life.energy = clampE(s, s.life.energy - T.TRADE_ENERGY);
+  first(s, 'option', 'option');
   msg(s, 'good', `Bought ${qty} ${sym} ${fmtUsd(strike)} ${kind}${qty > 1 ? 's' : ''} for ${fmtUsd(cost)}`);
   return null;
 }
@@ -130,6 +130,7 @@ export function sellOption(s, id, qty) {
   pos.cost -= basis;
   if (pos.qty === 0) s.opts = s.opts.filter((o) => o !== pos);
   book(s, got - basis);
+  tradeXp(s, got - basis, basis, 'option');
   s.today.trades++;
   msg(s, got >= basis ? 'good' : 'bad', `Sold ${n} ${pos.sym} ${pos.kind}${n > 1 ? 's' : ''} for ${fmtUsd(got)} (${got >= basis ? '+' : '−'}${fmtUsd(Math.abs(got - basis))})`);
   return null;
@@ -145,6 +146,7 @@ export function expireOptions(s) {
     const pay = per * 100 * o.qty;
     s.cash += pay;
     book(s, pay - o.cost);
+    tradeXp(s, pay - o.cost, o.cost, 'option');
     if (pay > 0) msg(s, pay >= o.cost ? 'good' : 'bad', `${o.sym} ${o.kind}s paid ${fmtUsd(pay)} at expiry (${pay >= o.cost ? '+' : '−'}${fmtUsd(Math.abs(pay - o.cost))})`);
     else msg(s, 'bad', `${o.sym} ${fmtUsd(o.strike)} ${o.kind}s expired worthless (−${fmtUsd(o.cost)})`);
     s.today.notes.push(`${o.sym} ${o.kind}s expired: ${pay >= o.cost ? '+' : '−'}${fmtUsd(Math.abs(pay - o.cost))}`);

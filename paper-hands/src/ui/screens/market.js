@@ -4,7 +4,7 @@ import { TICKERS, TICKER_IDS, OPTION_IDS } from '../../content/tickers.js';
 import { T } from '../../sim/tuning.js';
 import { dayChange, quote } from '../../sim/market.js';
 import { qtyOf, avgCost, unrealized, buyingPower } from '../../sim/portfolio.js';
-import { access } from '../../sim/life.js';
+import { access, tilted } from '../../sim/life.js';
 import { sneakRisk } from '../../sim/career.js';
 import { blip } from '../sound.js';
 import { has } from '../../sim/progression.js';
@@ -110,12 +110,12 @@ export function marketScreen() {
         }
         else if (a === 'order') openTrade(ctx, ctx.ui.sym, 'buy');
         else if (a === 'opts') {
-          if (!has(ctx.S, T.OPT_SKILL)) ctx.toast(`Options unlock at trading skill ${T.OPT_SKILL}`, 'bad');
+          if (!has(ctx.S, T.OPT_SKILL)) ctx.toast(`Options unlock at level ${T.OPT_SKILL}`, 'bad');
           else if (!OPTION_IDS.includes(ctx.ui.sym)) ctx.toast('No options on this one. Try a regular stock or MKT.', 'bad');
           else openOptions(ctx, ctx.ui.sym);
         }
         else if (a === 'qd' || a === 'qu') {
-          const step = ctx.S.life.energy < T.TILT_ENERGY ? 2 : 1;
+          const step = tilted(ctx.S) ? 2 : 1;
           setQty(ctx.ui.qty + (a === 'qu' ? step : -step));
         } else if (a === 'qs') {
           setQty(v === 'max' ? Math.max(1, Math.floor(buyingPower(ctx.S) / quote(ctx.S, ctx.ui.sym).ask)) : Number(v));

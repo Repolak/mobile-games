@@ -4,7 +4,7 @@ import { T } from '../sim/tuning.js';
 import { newGame, serialize, deserialize } from '../sim/state.js';
 import { applyCommand } from '../sim/commands.js';
 import { advanceTick } from '../sim/day.js';
-import { access } from '../sim/life.js';
+import { access, sickDays } from '../sim/life.js';
 import { careerOf, dayPay, jobTitle } from '../sim/career.js';
 import { upcomingHtml } from './upcoming.js';
 import { netWorth, equity } from '../sim/portfolio.js';
@@ -19,6 +19,7 @@ import { updateOptions, closeOptions, optionsOpen } from './optSheet.js';
 import { marketScreen } from './screens/market.js';
 import { portfolioScreen } from './screens/portfolio.js';
 import { lifeScreen } from './screens/life.js';
+import { meScreen } from './screens/me.js';
 import { newsScreen } from './screens/news.js';
 import { moneyScreen } from './screens/money.js';
 import { cityScreen } from './screens/city.js';
@@ -27,7 +28,8 @@ import { cityScreen } from './screens/city.js';
 /** @typedef {import('../sim/commands.js').Command} Command */
 /**
  * @typedef {Object} UiState
- * @property {'market'|'portfolio'|'money'|'city'|'life'} tab
+ * @property {'market'|'portfolio'|'money'|'city'|'life'|'me'} tab
+ * @property {number} mePage last page on the Me tab
  * @property {'pos'|'news'} pview
  * @property {string} city sub-tab
  * @property {string} money sub-tab
@@ -85,7 +87,7 @@ const freshSeed = () => (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
 export function start() {
   /** @type {UiState} */
   const ui = {
-    tab: 'market', pview: 'pos', city: 'jobs', money: 'bank', bet: 2000, sym: 'MKT', tf: '1H', ov: { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }, speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false,
+    tab: 'market', pview: 'pos', city: 'jobs', money: 'bank', bet: 2000, sym: 'MKT', tf: '1H', ov: { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }, speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false, mePage: 0,
     ...(readJson(UI_KEY) || {}), sheet: null, confirm: null,
   };
   ui.paused = false;
@@ -121,7 +123,7 @@ export function start() {
       saveGame(); ctx.saveUi(); mountTab();
     },
     saveUi() {
-      write(UI_KEY, JSON.stringify({ v: 3, ov: ui.ov, tab: ui.tab, pview: ui.pview, city: ui.city, money: ui.money, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone }));
+      write(UI_KEY, JSON.stringify({ v: 3, ov: ui.ov, tab: ui.tab, pview: ui.pview, city: ui.city, money: ui.money, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone, mePage: ui.mePage }));
     },
   };
   // Local testing only: ?dev exposes the game to the console.
@@ -158,7 +160,7 @@ export function start() {
   }
 
   // ---------- tabs ----------
-  const screens = { market: marketScreen(), portfolio: stocksScreen(), money: moneyScreen(), city: cityScreen(), life: lifeScreen() };
+  const screens = { market: marketScreen(), portfolio: stocksScreen(), money: moneyScreen(), city: cityScreen(), life: lifeScreen(), me: meScreen() };
   /** @type {any} */
   let cur = null;
   const screenEl = $('screen');
@@ -169,6 +171,7 @@ export function start() {
     /** @type {any} */ (screenEl)._h = undefined;
     screenEl.scrollTop = 0;
     screenEl.classList.toggle('fit', ui.tab === 'market');
+    screenEl.classList.toggle('paged', ui.tab === 'me');
     cur.mount(screenEl, ctx);
     cur.update(ctx);
     renderTabs();
@@ -180,11 +183,12 @@ export function start() {
     life: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
     money: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.6-.6-3-1.6M12 6v2M12 16v2"/>',
     city: '<path d="M3 21V9l6-4v16M9 21V3l12 5v13M3 21h18M13 10h4M13 14h4M13 18h4"/>',
+    me: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
   };
-  const TAB_NAME = { market: 'Market', portfolio: 'Stocks', money: 'Money', city: 'City', life: 'Life' };
+  const TAB_NAME = { market: 'Market', portfolio: 'Stocks', money: 'Money', city: 'City', life: 'Life', me: 'Me' };
   function renderTabs() {
-    setHtml(tabsEl, /** @type {const} */ (['market', 'portfolio', 'money', 'city', 'life']).map((t) => `
-      <button class="tab ${ui.tab === t ? 'on' : ''}" data-act="tab:${t}" aria-label="${t}">
+    setHtml(tabsEl, /** @type {const} */ (['market', 'portfolio', 'money', 'city', 'life', 'me']).map((t) => `
+      <button class="tab ${ui.tab === t ? 'on' : ''} ${t === 'me' && ctx.S.prog.points ? 'dot' : ''}" data-act="tab:${t}" aria-label="${t}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[t]}</svg>
         <span>${TAB_NAME[t]}</span></button>`).join(''));
   }
@@ -200,7 +204,7 @@ export function start() {
   function renderHud() {
     const S = ctx.S;
     const d = dateOf(S.day);
-    setText($('h-date'), `${fmtDate(S.day)} · Y${d.year} · Age ${T.START_AGE + d.year - 1}`);
+    setText($('h-date'), `${fmtDate(S.day)} · Age ${T.START_AGE + d.year - 1} · Lv ${S.prog.level}`);
     const a = access(S);
     const time = S.phase === 'market' ? tickTime(S.tick) : S.phase === 'morning' ? '7:00' : S.phase === 'evening' ? 'Evening' : S.phase === 'summary' ? 'Night' : 'Over';
     setHtml($('h-time'), `${time} <span class="badge ${a.mode}">${esc(S.phase === 'market' ? a.why : S.phase === 'morning' ? 'Pre-market' : 'Closed')}</span>`);
@@ -372,7 +376,7 @@ export function start() {
         const shift = c && (c.hours === 'night' || c.hours === 'evening');
         const hint = shift ? 'Trade all day, work your shift later.' : c && c.hours === 'remote' ? 'From home. Trading at your desk is lower risk.' : 'Trade at lunch.';
         opts.push(['work', `Go to work`, `${jobTitle(S)}: earn ${usd(dayPay(S))}. ${hint}`]);
-        opts.push(['sick', 'Call in sick', `${shift ? 'Rest tonight' : 'Trade all day'}, no pay. ${Math.max(0, T.SICK_DAYS - j.sickUsed)} sick days left.`]);
+        opts.push(['sick', 'Call in sick', `${shift ? 'Rest tonight' : 'Trade all day'}, no pay. ${Math.max(0, sickDays(S) - j.sickUsed)} sick days left.`]);
         if (!shift && skillLevel(S) >= 3) opts.push(['part', 'Half day', 'Trade until noon, half pay.']);
       } else opts.push(['trader', 'Trade all day', 'No boss. No paycheck.']);
       return `<h2>Good morning</h2>

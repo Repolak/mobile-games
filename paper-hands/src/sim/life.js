@@ -1,5 +1,6 @@
 // @ts-check
 /** Life stats, job, bills, evening actions. */
+import { gainXp } from './progression.js';
 import { T } from './tuning.js';
 import { chance, pick, rand } from './rng.js';
 import { HOUSING, FOOD, ACTIONS } from '../content/life.js';
@@ -15,6 +16,22 @@ import { goOut, dateNight, seeFriends, dateCost } from './people.js';
 
 /** @param {number} v */
 export const clamp = (v) => Math.max(0, Math.min(100, Math.round(v * 10) / 10));
+/** Energy cap: 100, or 110 with Cold Showers (NV3). @param {State} s */
+export const eMax = (s) => (s.nodes.NV3 ? 110 : 100);
+/** Stress cap and burnout point: 100, or 115 with Iron Stomach (NV13). @param {State} s */
+export const sMax = (s) => (s.nodes.NV13 ? 115 : 100);
+/** @param {State} s @param {number} v */
+export const clampE = (s, v) => Math.max(0, Math.min(eMax(s), Math.round(v * 10) / 10));
+/** @param {State} s @param {number} v */
+export const clampS = (s, v) => Math.max(0, Math.min(sMax(s), Math.round(v * 10) / 10));
+/** Last lunch tick + 1: Long Lunch (NV5) adds 30 minutes. @param {State} s */
+export const lunchEnd = (s) => T.LUNCH_END + (s.nodes.NV5 ? 6 : 0);
+/** Sick days a year: +2 with Sick Day Pro (NV4). @param {State} s */
+export const sickDays = (s) => T.SICK_DAYS + (s.nodes.NV4 ? 2 : 0);
+/** Food and bills multiplier: Thrifty (HU5) −10%. @param {State} s */
+export const thrift = (s) => (s.nodes.HU5 ? 0.9 : 1);
+/** Tired trading: clumsy trade sheet under 20 energy, unless Tilt Guard (NV9). @param {State} s */
+export const tilted = (s) => s.life.energy < T.TILT_ENERGY && !s.nodes.NV9;
 
 /** Where you live: an owned home (no rent) or a rental. @param {State} s */
 export function housingOf(s) {
@@ -80,7 +97,7 @@ export function access(s) {
       if (!c) return { mode: 'yes', why: 'Trading full time' };
       if (levelOf(s)?.tradeAtWork) return { mode: 'yes', why: 'Trading is your job' };
       if (c.hours === 'night' || c.hours === 'evening') return { mode: 'yes', why: 'Free until your shift' };
-      if (s.tick >= T.LUNCH_START && s.tick < T.LUNCH_END) return { mode: 'yes', why: 'Lunch break' };
+      if (s.tick >= T.LUNCH_START && s.tick < lunchEnd(s)) return { mode: 'yes', why: 'Lunch break' };
       return { mode: 'sneak', why: c.hours === 'remote' ? 'Working from home' : 'At work: boss may notice' };
     }
   }
@@ -124,11 +141,11 @@ export function defaultSchedule(s) {
 export function applyFx(s, fx, label) {
   const l = s.life;
   if (fx.bank) { if (fx.bank > 0) addIncome(s, fx.bank, label); else payBill(s, -fx.bank, label); }
-  if (fx.energy) l.energy = clamp(l.energy + fx.energy);
-  if (fx.stress) l.stress = clamp(l.stress + fx.stress);
+  if (fx.energy) l.energy = clampE(s, l.energy + fx.energy);
+  if (fx.stress) l.stress = clampS(s, l.stress + fx.stress);
   if (fx.health) l.health = clamp(l.health + fx.health);
   if (fx.mood) l.mood = clamp(l.mood + fx.mood);
-  if (fx.xp) l.xp += fx.xp;
+  if (fx.xp) gainXp(s, fx.xp, label);
   if (fx.habit) s.gamble.habit = Math.max(0, Math.min(100, s.gamble.habit + fx.habit));
   if (fx.love && s.social.partner) s.social.partner.love = clamp(s.social.partner.love + fx.love);
   if (fx.friends) s.social.friends = clamp(s.social.friends + fx.friends);
@@ -171,10 +188,12 @@ export function doAction(s, id) {
   const cost = id === 'date' ? dateCost(s) : a.cost || 0;
   if (cost > s.bank) return 'Not enough money in the bank';
   s.slots--;
-  s.life.energy = clamp(s.life.energy - a.energy);
+  s.life.energy = clampE(s, s.life.energy - a.energy);
   if (cost) payBill(s, cost, a.name);
   const fx = { ...a.fx };
   if (id === 'study' && s.life.upgrades.course) fx.xp = Math.round((fx.xp || 0) * 1.5);
+  if (id === 'study' && s.nodes.HU4) fx.xp = Math.round((fx.xp || 0) * 1.25);
+  if (id === 'gig' && s.nodes.HU3 && fx.bank) fx.bank = Math.round(fx.bank * 1.5);
   applyFx(s, fx, a.name);
   if (id === 'class') attendClass(s);
   else if (id === 'worklate' && s.life.job) s.life.job.perf = Math.min(150, s.life.job.perf + 5);
