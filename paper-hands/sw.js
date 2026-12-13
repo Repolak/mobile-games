@@ -1,5 +1,5 @@
 // Offline support. Network first (so updates show up at once), cache as the fallback.
-const CACHE = 'paper-hands-v14';
+const CACHE = 'paper-hands-v15';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png',
@@ -10,11 +10,6 @@ const FILES = [
   'src/sim/rng.js', 'src/sim/state.js', 'src/sim/tuning.js', 'src/sim/listings.js', 'src/sim/corporate.js', 'src/sim/plays.js', 'src/sim/world.js', 'src/content/world.js', 'src/sim/family.js',
   'src/sim/empire.js',
   'src/sim/cat.js',
-  'src/ui/scenes/art.js',
-  'src/ui/scenes/home.js',
-  'src/ui/scenes/office.js',
-  'src/ui/scenes/cat.js',
-  'src/ui/scenes/view.js',
   'src/sim/capital.js',
   'src/content/empire.js',
   'src/ui/screens/empire.js', 'src/content/family.js',

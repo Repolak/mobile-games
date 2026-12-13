@@ -54,8 +54,8 @@ Money is in dollars in this doc; code stores int cents. "Y1" = game year 1.
 | Gambling | Side vice |
 | World | Eras every ~10 years, mild inflation, living market (~20 stocks, IPOs, delistings, mergers) |
 | Crises | A named arc about yearly + a flash crash every 2–3 years |
-| Visuals | Pixel scenes drawn in code: home (evolves) + office (desk → tower). Office cat |
-| UI | No vertical scrolling: one view per page. Tabs + swipe pages, paged-card lists, Market page = chart + trade bar, dark terminal + pixel accents |
+| Visuals | No pictures (pixel scenes cut 2026-12-13). Office cat stays, petted from Empire → Cat |
+| UI | No vertical scrolling: one view per page. Tabs + swipe pages, paged-card lists, Market page = chart + trade bar, dark terminal |
 | Sound | Blips + dramatic stings, no music loop |
 | Save | Fresh start (old save archived) |
 | Delivery | One big release. This doc first |
@@ -1188,3 +1188,4 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M10: chain managers earn 35% of the base profit of the 3 locations they run (min $1k/mo × CPI) instead of a flat $5k. A $5k manager made any vending route or small chain lose money | Hiring never sinks a small business |
 | 2026-12-13 | M10: market moves are 30% permanent (was 85%), so the index swings 2–3% a day but its long-run path is steady; the index fund's typical path grows at its g (no volatility drag); a crash's market drop is fully won back over the recovery | Index went −10% to −40% a year; buy-and-hold must be the steady road |
 | 2026-12-13 | M10: options are priced around the model's expected move (the market maker reads dips too), with a 10% vol markup and up to 1.5× implied vol after a big day. Calls on the day's worst loser made a $5–10M median in 5 years | Options stay a wild, skilled lever, not a money printer |
+| 2026-12-13 | Pixel scenes cut (owner): no home or office pictures. The cat stays: pet it with a button on Empire → Cat | Owner didn't like the pixel art |

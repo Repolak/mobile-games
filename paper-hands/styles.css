@@ -387,10 +387,6 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
 .crisis-banner.build, .crisis-banner.peak { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, var(--panel)); }
 .crisis-banner.recovery { border-color: var(--up); background: color-mix(in srgb, var(--up) 8%, var(--panel)); }
 
-/* Pixel scenes (M9) */
-.scene { display: flex; justify-content: center; margin: 0 -16px 8px; background: #05080f; }
-.scene[hidden] { display: none; }
-.scene canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; touch-action: manipulation; }
 .shoo { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; background: var(--amber, #f5b942); color: #111; font: inherit; font-weight: 700; border: 0; border-radius: 14px; padding: 14px 18px; min-height: 48px; box-shadow: 0 6px 24px #0008; animation: shoo 0.4s ease-in-out infinite alternate; }
 .shoo[hidden] { display: none; }
 @keyframes shoo { from { transform: translateX(-50%) rotate(-2deg); } to { transform: translateX(-50%) rotate(2deg); } }
@@ -400,7 +396,6 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
 .pg-page.fit > * { flex: none; }
 .pg-page.fit > .chartbox { flex: 1 1 auto; min-height: 110px; position: relative; }
 .pg-page.fit .chart { height: 100%; min-height: 0; max-height: none; }
-.pg-page > .scene { flex: none; margin: -10px -14px 8px; }
 .pgb { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .pgb > * { flex: none; margin-top: 0; margin-bottom: 0; }
 .pgb > .plist { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }

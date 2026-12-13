@@ -6,7 +6,6 @@
  */
 import { makePager } from './pager.js';
 import { onTap, setHtml } from './dom.js';
-import { sceneView } from './scenes/view.js';
 
 /** @typedef {import('./app.js').Ctx} Ctx */
 /** @typedef {import('../sim/state.js').State} State */
@@ -26,7 +25,6 @@ import { sceneView } from './scenes/view.js';
  * @property {(a: string, v: string, w: string, ctx: Ctx, P: PageApi) => boolean|void} [tap]
  * @property {boolean} [live] redraw every market tick
  * @property {(S: State, ctx: Ctx) => string} [key] extra redraw key
- * @property {'home'|'office'} [scene]
  * @property {() => {mount:(el:HTMLElement, ctx:Ctx)=>void, update:(ctx:Ctx)=>void, unmount:()=>void}} [custom]
  * @property {boolean} [fit] the page lays itself out (market Trade)
  */
@@ -43,7 +41,6 @@ export function tabScreen(tab, defs) {
   /** @type {string[]} */ let keys = [];
   /** @type {HTMLElement[]} */ let bodies = [];
   /** @type {Record<string, any>} */ const custom = {};
-  /** @type {Record<string, ReturnType<typeof sceneView>>} */ const scenes = {};
   /** @type {Record<string, Record<string, any>>} */ const states = {};
 
   /** @param {string} id */
@@ -114,7 +111,6 @@ export function tabScreen(tab, defs) {
   /** @param {Ctx} ctx */
   function build(ctx) {
     for (const k of Object.keys(custom)) { custom[k].unmount(); delete custom[k]; }
-    for (const k of Object.keys(scenes)) scenes[k].stop();
     vis = defs.filter((d) => !d.when || d.when(ctx.S));
     visKey = vis.map((d) => d.id).join(',');
     const pages = /** @type {Record<string, string>} */ (ctx.ui.pages || (ctx.ui.pages = {}));
@@ -136,11 +132,7 @@ export function tabScreen(tab, defs) {
       }
       const body = document.createElement('div');
       body.className = 'pgb';
-      if (d.scene) {
-        const sc = scenes[d.id] || (scenes[d.id] = sceneView(d.scene));
-        sec.replaceChildren(sc.el, body);
-        sc.attach(ctx);
-      } else sec.replaceChildren(body);
+      sec.replaceChildren(body);
       return body;
     });
   }
@@ -167,7 +159,6 @@ export function tabScreen(tab, defs) {
     },
     unmount() {
       for (const k of Object.keys(custom)) { custom[k].unmount(); delete custom[k]; }
-      for (const k of Object.keys(scenes)) scenes[k].stop();
     },
     /** @param {Ctx} ctx */
     update(ctx) {
@@ -180,7 +171,6 @@ export function tabScreen(tab, defs) {
         const d = vis[j];
         if (!d) continue;
         if (d.custom) { if (j === i) custom[d.id].update(ctx); continue; }
-        if (d.scene) scenes[d.id]?.attach(ctx);
         const k = `${ctx.rev}|${S.day}|${S.phase}|${d.live && S.phase === 'market' ? S.tick : ''}|${d.key ? d.key(S, ctx) : ''}`;
         if (keys[j] === k) continue;
         keys[j] = k;

@@ -96,7 +96,7 @@ const hand = (cards) => cards.map((c) => `<span class="cardx">${cardName(c)}</sp
 /** @type {PageDef[]} */
 export const LIFE_PAGES = [
   {
-    id: 'home', name: 'Home', scene: 'home', key: (S) => String(Math.round(S.life.energy)), tap: lifeTap,
+    id: 'home', name: 'Home', key: (S) => String(Math.round(S.life.energy)), tap: lifeTap,
     html: (S) => {
       const debt = S.debt > 0 ? `<div class="panel warnbox row"><b>Card debt <span class="num down">${usd(S.debt)}</span></b><button data-act="go:money:loans">Pay</button></div>` : '';
       const cur = housingOf(S);

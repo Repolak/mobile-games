@@ -3,6 +3,7 @@
 import { OFFICES } from '../../content/empire.js';
 import { reType, chainDef } from '../../sim/empire.js';
 import { fundStake } from '../../sim/capital.js';
+import { sting } from '../sound.js';
 
 /** @typedef {import('../app.js').Ctx} Ctx */
 /** @typedef {import('../../sim/state.js').State} State */
@@ -42,6 +43,7 @@ export function empireTap(a, v, w, ctx, root) {
       return true;
     }
     case 'catadopt': D({ type: 'cat', act: 'adopt' }); return true;
+    case 'catpet': if (D({ type: 'cat', act: 'pet' }).ok) sting('purr'); return true;
     case 'catname': {
       const el = /** @type {HTMLInputElement|null} */ (root.querySelector('#catname'));
       D({ type: 'cat', act: 'name', name: el ? el.value : '' });

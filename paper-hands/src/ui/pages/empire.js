@@ -26,7 +26,7 @@ const monthKey = (S) => { const d = dateOf(S.day); return `${d.year}-${d.month}`
 /** @type {PageDef[]} */
 export const EMPIRE_PAGES = [
   {
-    id: 'office', name: 'Office', scene: 'office',
+    id: 'office', name: 'Office',
     html: (S, ctx, P) => {
       const e = S.empire;
       const cur = OFFICES.find((o) => o.tier === e.office) || OFFICES[0];
@@ -57,7 +57,8 @@ export const EMPIRE_PAGES = [
       if (!c) return '';
       const age = Math.floor((S.day - c.born) / 365);
       return `<div class="panel"><div class="row"><b>${esc(c.name)}</b><span class="small muted">${esc(c.coat)} · ${age} yr${c.mascot ? ' · fund mascot' : ''}</span></div>
-        <p class="small muted">Pet ${esc(c.name)} by tapping the cat in the office picture: stress −2, once a game hour, 3 times a day. Just having a cat: stress −1 a day, traders less likely to leave.</p>
+        <button class="wide" data-act="catpet">Pet ${esc(c.name)}</button>
+        <p class="small muted">Petting: stress −2, once a game hour, 3 times a day. Just having a cat: stress −1 a day, traders less likely to leave.</p>
         <div class="field"><input id="catname" maxlength="14" value="${esc(c.name)}" aria-label="Cat name"></div><button class="wide ghost" data-act="catname">Rename</button></div>`;
     },
     tap,

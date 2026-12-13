@@ -43,7 +43,7 @@ export const FEEDS = [
   { lv: 4, name: 'Quant cloud', week: 1000000 },
 ];
 
-/** Luxury: shows in the home scene. Watch and wardrobe resell at 60–120%; art drifts like a slow stock. */
+/** Luxury. Watch and wardrobe resell at 60–120%; art drifts like a slow stock. */
 export const LUXURY = [
   { id: 'watch', name: 'Fine watch', cost: 500000, mood: 3 },
   { id: 'wardrobe', name: 'Designer wardrobe', cost: 2000000, mood: 4 },
