@@ -1,7 +1,6 @@
 // @ts-check
 /** Portfolio tab: account, positions, orders, money transfers, net worth history. */
 import { T } from '../../sim/tuning.js';
-import { TICKER_IDS } from '../../content/tickers.js';
 import { equity, buyingPower, qtyOf, avgCost, unrealized, maintenance, netWorth } from '../../sim/portfolio.js';
 import { has } from '../../sim/progression.js';
 import { dateOf, fmtDate } from '../../sim/clock.js';
@@ -94,7 +93,7 @@ export function portfolioScreen() {
           <button data-act="margin:${S.marginOn ? 'off' : 'on'}">${S.marginOn ? 'Turn off' : 'Turn on'}</button></div>`);
       } else setHtml(marginEl, '');
 
-      const rows = TICKER_IDS.filter((id) => qtyOf(S, id) !== 0).map((id) => {
+      const rows = S.ids.filter((id) => qtyOf(S, id) !== 0).map((id) => {
         const q = qtyOf(S, id);
         const u = unrealized(S, id);
         return `<button class="lrow" data-act="sym:${id}">

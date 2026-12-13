@@ -1,6 +1,6 @@
 // @ts-check
 /** Market tab: watchlist chips, chart, buy/sell, ticker news. */
-import { TICKERS, TICKER_IDS, OPTION_IDS } from '../../content/tickers.js';
+import { optionIds, listed } from '../../sim/listings.js';
 import { T } from '../../sim/tuning.js';
 import { dayChange, quote } from '../../sim/market.js';
 import { qtyOf, avgCost, unrealized, buyingPower } from '../../sim/portfolio.js';
@@ -32,7 +32,7 @@ function activeOverlays(ctx) {
 
 /** Tickers shown in the watchlist. @param {Ctx} ctx */
 export function watchIds(ctx) {
-  const ids = TICKER_IDS.filter((id) => id !== 'MKT' && has(ctx.S, TICKERS[id].unlock));
+  const ids = ctx.S.ids.filter((id) => id !== 'MKT' && has(ctx.S, ctx.S.defs[id].unlock));
   return ['MKT', ...ids];
 }
 
@@ -111,7 +111,7 @@ export function marketScreen() {
         else if (a === 'order') openTrade(ctx, ctx.ui.sym, 'buy');
         else if (a === 'opts') {
           if (!has(ctx.S, T.OPT_SKILL)) ctx.toast(`Options unlock at level ${T.OPT_SKILL}`, 'bad');
-          else if (!OPTION_IDS.includes(ctx.ui.sym)) ctx.toast('No options on this one. Try a regular stock or MKT.', 'bad');
+          else if (!optionIds(ctx.S).includes(ctx.ui.sym)) ctx.toast('No options on this one. Try a regular stock or MKT.', 'bad');
           else openOptions(ctx, ctx.ui.sym);
         }
         else if (a === 'qd' || a === 'qu') {
@@ -150,7 +150,7 @@ export function marketScreen() {
     /** @param {Ctx} ctx */
     update(ctx) {
       const S = ctx.S;
-      if (!TICKERS[ctx.ui.sym] || !has(S, TICKERS[ctx.ui.sym].unlock)) ctx.ui.sym = 'MKT';
+      if (!listed(S, ctx.ui.sym) || !has(S, S.defs[ctx.ui.sym].unlock)) ctx.ui.sym = 'MKT';
       const sym = ctx.ui.sym;
       const k0 = S.tickers[sym];
       // Ease toward each new tick's price; snap after a jump (skip, new symbol, phase change).
@@ -177,7 +177,7 @@ export function marketScreen() {
           <b>${id}${own}</b><span class="num">${usd(k.px)}</span><span class="num chg">${pct(ch)}</span>${spark}</button>`;
       }).join(''));
 
-      const c = TICKERS[sym];
+      const c = S.defs[sym];
       const k = S.tickers[sym];
       const ch = dayChange(S, sym);
       const e = earningsIn(S, sym);

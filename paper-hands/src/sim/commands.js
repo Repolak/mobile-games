@@ -1,7 +1,6 @@
 // @ts-check
 /** Every player action goes through applyCommand. */
 import { T } from './tuning.js';
-import { TICKERS } from '../content/tickers.js';
 import { HOUSING, FOOD, UPGRADES } from '../content/life.js';
 import { execute } from './orders.js';
 import { equity, maintenance, shortMV, netWorth } from './portfolio.js';
@@ -77,7 +76,7 @@ function run(s, c) {
       return null;
 
     case 'order': {
-      const def = TICKERS[c.sym];
+      const def = s.defs[c.sym];
       if (!def) return 'Unknown ticker';
       if (skillLevel(s) < def.unlock) return `Unlocks at level ${def.unlock}`;
       if (!isPosInt(c.qty) || c.qty > 1e7) return 'Quantity must be a whole number';

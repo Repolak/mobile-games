@@ -4,7 +4,7 @@ import { gainXp } from './progression.js';
 import { T } from './tuning.js';
 import { chance, pick, rand } from './rng.js';
 import { HOUSING, FOOD, ACTIONS } from '../content/life.js';
-import { STOCK_IDS, TICKERS } from '../content/tickers.js';
+import { stockIds } from './listings.js';
 import { addTradingDays } from './clock.js';
 import { headline } from './news.js';
 import { careerOf, levelOf, sneakRisk, attendClass } from './career.js';
@@ -166,11 +166,11 @@ export function scheduleTip(s, sym, p) {
 
 /** @param {State} s */
 export function randomStock(s) {
-  return pick(s.rng.life, STOCK_IDS);
+  return pick(s.rng.life, stockIds(s));
 }
 
-/** @param {string} sym */
-export const nameOf = (sym) => TICKERS[sym].name;
+/** @param {State} s @param {string} sym */
+export const nameOf = (s, sym) => s.defs[sym].name;
 
 /**
  * Evening action. Returns an error string or null.

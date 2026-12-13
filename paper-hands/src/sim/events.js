@@ -30,7 +30,7 @@ export function eventText(s) {
   const p = s.pendingEvent;
   const e = p && eventDef(p.id);
   if (!p || !e) return '';
-  return p.sym ? e.text.replace('{sym}', `${nameOf(p.sym)} (${p.sym})`) : e.text;
+  return p.sym ? e.text.replace('{sym}', `${nameOf(s, p.sym)} (${p.sym})`) : e.text;
 }
 
 /**

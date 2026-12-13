@@ -11,7 +11,7 @@ import { quote, dayChange } from '../src/sim/market.js';
 import { skillLevel } from '../src/sim/progression.js';
 import { rentOf } from '../src/sim/life.js';
 import { eventDef } from '../src/sim/events.js';
-import { STOCK_IDS, PENNY_IDS } from '../src/content/tickers.js';
+import { stockIds, pennyIds } from '../src/sim/listings.js';
 import { strikes, expiryDay, optQuote } from '../src/sim/options.js';
 import { T } from '../src/sim/tuning.js';
 import { makeRng, rand, pick } from '../src/sim/rng.js';
@@ -94,7 +94,7 @@ const BOTS = {
         if (v > o.cost * 1.8 || v < o.cost * 0.5 || o.exp - s.day <= 1) applyCommand(s, { type: 'opt', act: 'sell', id: o.id, qty: o.qty });
       }
       if (skillLevel(s) < T.OPT_SKILL || s.opts.length) return;
-      const worst = STOCK_IDS.slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
+      const worst = stockIds(s).slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
       if (dayChange(s, worst) > -0.025) return;
       const strike = strikes(s, worst)[2];
       const exp = expiryDay(s, 1);
@@ -108,11 +108,11 @@ const BOTS = {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s) => {
       if (s.tick !== T.LUNCH_START + 1) return;
-      for (const id of PENNY_IDS) {
+      for (const id of pennyIds(s)) {
         const q = qtyOf(s, id);
         if (q > 0 && (s.tickers[id].px > avgCost(s, id) * 1.25 || s.tickers[id].px < avgCost(s, id) * 0.7)) sellAll(s, id);
       }
-      const worst = PENNY_IDS.slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
+      const worst = pennyIds(s).slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
       if (dayChange(s, worst) < -0.15 && qtyOf(s, worst) === 0 && s.cash > 50000) {
         market(s, worst, 'buy', Math.floor((s.cash * 0.3) / quote(s, worst).ask));
       }
@@ -123,14 +123,14 @@ const BOTS = {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s) => {
       if (s.tick < T.LUNCH_START || s.tick >= T.LUNCH_END) return;
-      for (const id of PENNY_IDS) {
+      for (const id of pennyIds(s)) {
         const p = s.positions[id];
         if (!p || p.qty <= 0) continue;
         const a = avgCost(s, id), px = s.tickers[id].px;
         if (px > a * 1.3 || px < a * 0.85 || (s.tick === T.LUNCH_END - 1 && p.day !== s.day)) sellAll(s, id);
       }
       for (const n of s.news) {
-        if (n.vis < s.tick - 2 || n.vis > s.tick || n.day !== s.day || !n.sym || !PENNY_IDS.includes(n.sym) || n.I < 0.06) continue;
+        if (n.vis < s.tick - 2 || n.vis > s.tick || n.day !== s.day || !n.sym || !pennyIds(s).includes(n.sym) || n.I < 0.06) continue;
         if (qtyOf(s, n.sym) === 0 && s.cash > 50000) {
           market(s, n.sym, 'buy', Math.floor((s.cash * 0.3) / quote(s, n.sym).ask));
           const p = s.positions[n.sym];
@@ -158,7 +158,7 @@ const BOTS = {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s, r) => {
       if (s.tick < T.LUNCH_START || s.tick >= T.LUNCH_END || rand(r) > 0.05) return;
-      const sym = pick(r, STOCK_IDS);
+      const sym = pick(r, stockIds(s));
       if (qtyOf(s, sym) > 0 && rand(r) < 0.6) sellAll(s, sym);
       else market(s, sym, 'buy', Math.floor((s.cash * 0.3) / quote(s, sym).ask));
     },
@@ -167,11 +167,11 @@ const BOTS = {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s) => {
       if (s.tick === T.LUNCH_START) {
-        for (const id of STOCK_IDS) {
+        for (const id of stockIds(s)) {
           const q = qtyOf(s, id);
           if (q > 0 && (s.tickers[id].px < avgCost(s, id) * 0.97 || s.tickers[id].px > avgCost(s, id) * 1.08)) sellAll(s, id);
         }
-        const best = STOCK_IDS.slice().sort((a, b) => dayChange(s, b) - dayChange(s, a))[0];
+        const best = stockIds(s).slice().sort((a, b) => dayChange(s, b) - dayChange(s, a))[0];
         if (dayChange(s, best) > 0.012 && qtyOf(s, best) === 0) {
           market(s, best, 'buy', Math.floor((s.cash * 0.5) / quote(s, best).ask));
         }
@@ -182,11 +182,11 @@ const BOTS = {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s) => {
       if (s.tick !== T.LUNCH_START + 1) return;
-      for (const id of STOCK_IDS) {
+      for (const id of stockIds(s)) {
         const q = qtyOf(s, id);
         if (q > 0 && (s.tickers[id].px > avgCost(s, id) * 1.04 || s.tickers[id].px < avgCost(s, id) * 0.92)) sellAll(s, id);
       }
-      const worst = STOCK_IDS.slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
+      const worst = stockIds(s).slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
       if (dayChange(s, worst) < -0.025 && qtyOf(s, worst) === 0) {
         market(s, worst, 'buy', Math.floor((s.cash * 0.5) / quote(s, worst).ask));
       }

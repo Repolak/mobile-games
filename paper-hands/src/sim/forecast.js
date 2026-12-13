@@ -12,7 +12,9 @@
  *   RNG stream, and the value line can be drawn for past candles too.
  */
 import { T } from './tuning.js';
-import { TICKERS, TICKER_IDS } from '../content/tickers.js';
+import { defKey } from './listings.js';
+
+/** @typedef {import('../content/tickers.js').TickerDef} TickerDef */
 import { VOL_CURVE, HOUR_TICKS, HOURS_PER_DAY, dailyDrift, newsVar, newsPerDay, hypePush } from './market.js';
 import { earningsIn } from './news.js';
 
@@ -110,12 +112,11 @@ export function ncdf(x) {
   return x > 0 ? 1 - p : p;
 }
 
-/** @param {string} id @param {string} regime */
-function consts(id, regime) {
-  const c = TICKERS[id];
+/** @param {TickerDef} c @param {string} regime */
+function consts(c, regime) {
   const C = T.CLASS[c.cls];
   const vol = T.REGIME[regime].vol;
-  const nr = newsPerDay(id);
+  const nr = newsPerDay(c);
   return {
     c, C, vol, vol2: vol * vol, a: 1 - C.kappa, rho: C.rho, p: C.perm,
     bm2: (c.beta * T.MKT_SIGMA) ** 2, gs2: (c.gamma * T.SECTOR_SIGMA) ** 2,
@@ -131,13 +132,13 @@ const PRIOR_CACHE = new Map();
 /**
  * Model (stationary) variance of D and M, and their covariance, at each point of the day
  * (index = ticks done, 0…T.MARKET_TICKS). The prior the estimates are combined with.
- * @param {string} id @param {string} regime
+ * @param {TickerDef} c @param {string} regime
  */
-export function priors(id, regime) {
-  const key = `${id}|${regime}`;
+export function priors(c, regime) {
+  const key = `${defKey(c)}|${regime}`;
   const hit = PRIOR_CACHE.get(key);
   if (hit) return hit;
-  const k = consts(id, regime);
+  const k = consts(c, regime);
   const Pm = T.MKT_PERM, Ps = T.SECTOR_PERM;
   let vD = 0, vM = 0, cDM = 0;
   /** @type {{vD:number[], vM:number[], cDM:number[]}} */
@@ -181,7 +182,7 @@ export function priors(id, regime) {
  * @returns {Horizon}
  */
 export function horizon(s, id, t0, h) {
-  const k = consts(id, s.market.regime);
+  const k = consts(s.defs[id], s.market.regime);
   const tk = s.tickers[id];
   const Pm = T.MKT_PERM, Ps = T.SECTOR_PERM;
   const reg = T.REGIME[s.market.regime];
@@ -195,7 +196,7 @@ export function horizon(s, id, t0, h) {
   }
   // Known future inputs, forward in time: pending news, squeeze, hype push, earnings leak.
   const eIn = earningsIn(s, id);
-  const hasE = TICKERS[id].earnMult > 0 && eIn >= 0;
+  const hasE = s.defs[id].earnMult > 0 && eIn >= 0;
   // Leak days run from EARN_LEAD days before earnings, unless the surprise is drawn on the day itself (new game).
   const noLeak = tk.eI === null && eIn <= T.EARN_LEAD;
   const totalLeak = hasE && !noLeak ? T.EARN_LEAD : 0;
@@ -215,17 +216,17 @@ export function horizon(s, id, t0, h) {
     const st = seq[j];
     if (st < 0) {
       d = -st;
-      pushF[j] += dailyDrift(id) + pool * k.p + TICKERS[id].beta * mpool * Pm;
-      pushD[j] += pool * (1 - k.p) + TICKERS[id].beta * mpool * (1 - Pm);
+      pushF[j] += dailyDrift(s.defs[id]) + pool * k.p + s.defs[id].beta * mpool * Pm;
+      pushD[j] += pool * (1 - k.p) + s.defs[id].beta * mpool * (1 - Pm);
       pool = 0; mpool = 0;
       H *= T.HYPE_DECAY_HOUR ** 17.5;
       if (hasE && eIn === d) eSplit[j] += 1 - T.EARN_LEAK * totalLeak;
       continue;
     }
     const sh = pool * T.SHOCK_RATE; pool -= sh;
-    const ms = mpool * T.SHOCK_RATE * TICKERS[id].beta; mpool -= mpool * T.SHOCK_RATE;
-    pushF[j] += sh * k.p + ms * Pm + reg.drift * TICKERS[id].beta * Pm;
-    pushD[j] += sh * (1 - k.p) + ms * (1 - Pm) + reg.drift * TICKERS[id].beta * (1 - Pm);
+    const ms = mpool * T.SHOCK_RATE * s.defs[id].beta; mpool -= mpool * T.SHOCK_RATE;
+    pushF[j] += sh * k.p + ms * Pm + reg.drift * s.defs[id].beta * Pm;
+    pushD[j] += sh * (1 - k.p) + ms * (1 - Pm) + reg.drift * s.defs[id].beta * (1 - Pm);
     pushM[j] += hypePush(H, k.C.sM, k.vol);
     if (st % HOUR_TICKS === HOUR_TICKS - 1) H = H * T.HYPE_DECAY_HOUR + T.HYPE_BASE_HOUR;
     if (sq) {
@@ -290,7 +291,7 @@ export function horizon(s, id, t0, h) {
  */
 export function estimate(s, id, n, t0) {
   const tk = s.tickers[id];
-  const pr = priors(id, s.market.regime);
+  const pr = priors(s.defs[id], s.market.regime);
   const pD = pr.vD[t0], pM = pr.vM[t0], pc = pr.cDM[t0];
   const hr = infoHour(s, t0);
   const nM = (n / 0.04) * Math.sqrt(pM);
@@ -310,7 +311,7 @@ export function estimate(s, id, n, t0) {
   const cDM = pc - (k00 * pc + k01 * pM);
   const vM = pM - (k10 * pc + k11 * pM);
   // Earnings surprise
-  const c = TICKERS[id];
+  const c = s.defs[id];
   let eI = 0, veI = 0, pBeat = 0.5;
   if (c.earnMult > 0) {
     const sig = T.CLASS[c.cls].earn * c.earnMult;
@@ -403,7 +404,7 @@ const VAR_CACHE = new Map();
  */
 export function modelVar(s, id, days, t0) {
   const h = Math.max(1, Math.round(days * T.MARKET_TICKS));
-  const key = `${id}|${s.market.regime}|${t0}|${h}`;
+  const key = `${defKey(s.defs[id])}|${s.market.regime}|${t0}|${h}`;
   let v = VAR_CACHE.get(key);
   if (v === undefined) {
     if (VAR_CACHE.size > 20000) VAR_CACHE.clear();
@@ -460,7 +461,7 @@ export function cone(s, id) {
  */
 export function valuePoint(s, id, close, lf, hour, t0) {
   const n = infoNoise(s);
-  const pD = priors(id, s.market.regime).vD[t0];
+  const pD = priors(s.defs[id], s.market.regime).vD[t0];
   const lnP = Math.log(close);
   const y = lnP - lf - n * infoErr(s.seed, id, hour, 0);
   const w = pD / (pD + n * n);
@@ -517,7 +518,7 @@ export const SETUPS = {
  */
 export function setupsFor(s, id, lv, n, t0) {
   if (lv <= 0) return [];
-  const c = TICKERS[id];
+  const c = s.defs[id];
   const tk = s.tickers[id];
   const e = estimate(s, id, n, t0);
   const day = T.MARKET_TICKS;
@@ -555,6 +556,6 @@ export function scan(s) {
   const n = alertNoise(s);
   /** @type {Alert[]} */
   const out = [];
-  for (const id of TICKER_IDS) out.push(...setupsFor(s, id, lv, n, t0));
+  for (const id of s.ids) out.push(...setupsFor(s, id, lv, n, t0));
   return out.sort((a, b) => b.p - a.p);
 }

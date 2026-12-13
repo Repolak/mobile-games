@@ -1,7 +1,6 @@
 // @ts-check
 /** Order execution: market fills, pending limit/stop orders, margin calls. */
 import { T } from './tuning.js';
-import { TICKERS, TICKER_IDS } from '../content/tickers.js';
 import { quote, slippage } from './market.js';
 import { applyFill, tradeError, equity, maintenance, qtyOf, shortMV } from './portfolio.js';
 import { dateOf } from './clock.js';
@@ -49,7 +48,7 @@ export function execute(s, id, side, qty, opt = {}) {
   if (closing) tradeXp(s, r, closedBasis, 'stock');
   first(s, 'trade', 'trade');
   if (opensShort) first(s, 'short', 'short sale');
-  if (TICKERS[id].cls === 'penny') first(s, 'penny', 'penny stock trade');
+  if (s.defs[id].cls === 'penny') first(s, 'penny', 'penny stock trade');
   const verb = side === 'buy' ? 'Bought' : 'Sold';
   const tail = r ? ` (${r > 0 ? '+' : '−'}${fmtUsd(Math.abs(r))})` : '';
   msg(s, r < 0 ? 'bad' : 'good', `${opt.label || ''}${verb} ${qty} ${id} @ ${fmtUsd(px)}${tail}`);
@@ -98,7 +97,7 @@ export function marginCheck(s) {
   // Force-close the biggest position.
   let best = '';
   let size = 0;
-  for (const id of TICKER_IDS) {
+  for (const id of s.ids) {
     const v = Math.abs(qtyOf(s, id) * s.tickers[id].px);
     if (v > size) { size = v; best = id; }
   }
@@ -118,5 +117,3 @@ export function chargeFinancing(s) {
   }
 }
 
-/** @param {string} id */
-export const unlockOf = (id) => TICKERS[id].unlock;

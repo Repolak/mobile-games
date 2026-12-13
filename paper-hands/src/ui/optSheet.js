@@ -1,7 +1,6 @@
 // @ts-check
 /** Options sheet: pick call or put, expiry, contracts, then tap a strike to buy. */
 import { T } from '../sim/tuning.js';
-import { TICKERS } from '../content/tickers.js';
 import { strikes, expiryDay, optQuote, daysLeft } from '../sim/options.js';
 import { access } from '../sim/life.js';
 import { sneakRisk } from '../sim/career.js';
@@ -96,7 +95,7 @@ export function updateOptions(ctx) {
       <div class="olist">${rows}</div>
       ${warn ? `<p class="note center warn">${esc(warn)}</p>` : ''}
       ${own ? `<h3>Your ${esc(sym)} options</h3><div class="olist">${own}</div>` : ''}
-      <p class="small muted center">${esc(TICKERS[sym].name)} · expires at the ${fmtDate(exp)} close · level ${T.OPT_SKILL}+</p>`;
+      <p class="small muted center">${esc(S.defs[sym].name)} · expires at the ${fmtDate(exp)} close · level ${T.OPT_SKILL}+</p>`;
   }
   /** @param {string} id */
   const el = (id) => /** @type {HTMLElement|null} */ (document.getElementById(id));

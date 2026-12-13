@@ -3,7 +3,7 @@
 import { dateOf } from '../sim/clock.js';
 import { rentOf } from '../sim/life.js';
 import { earningsIn } from '../sim/news.js';
-import { STOCK_IDS } from '../content/tickers.js';
+import { stockIds } from '../sim/listings.js';
 import { qtyOf } from '../sim/portfolio.js';
 import { usdShort, esc } from './fmt.js';
 
@@ -30,7 +30,7 @@ export function upcomingHtml(S) {
     const wd = dateOf(S.day).weekday;
     out.push(['', `${S.gamble.bets.length} bet${S.gamble.bets.length > 1 ? 's' : ''} play ${inDays((5 - wd + 7) % 7)}`]);
   }
-  for (const id of STOCK_IDS) {
+  for (const id of stockIds(S)) {
     if (qtyOf(S, id) === 0) continue;
     const d = earningsIn(S, id);
     if (d >= 0 && d <= 5) out.push(['due', `${id} earnings ${d === 0 ? 'today' : `in ${d} trading day${d > 1 ? 's' : ''}`}`]);

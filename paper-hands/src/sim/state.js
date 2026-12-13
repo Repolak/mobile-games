@@ -2,13 +2,13 @@
 /** Game state shape, new game, and save migrations. */
 import { T } from './tuning.js';
 import { makeRng } from './rng.js';
-import { TICKER_IDS } from '../content/tickers.js';
+import { TICKERS, TICKER_IDS } from '../content/tickers.js';
 import { initTicker } from './market.js';
 import { pregenHistory, beginDay } from './day.js';
 import { newWeek } from './gamble.js';
 import { TEAMS } from '../content/social.js';
 
-export const SCHEMA = 11;
+export const SCHEMA = 12;
 
 /**
  * @typedef {Object} TickerState
@@ -175,6 +175,8 @@ export const SCHEMA = 11;
  * @property {Fin} fin
  * @property {Gamble} gamble
  * @property {Social} social
+ * @property {Record<string, import('../content/tickers.js').TickerDef>} defs every ticker ever listed this run
+ * @property {string[]} ids tickers trading now, sorted
  * @property {Record<string, boolean>} nodes skill tree nodes owned (DESIGN §9)
  * @property {Prog} prog XP, level, points, reputation, dreams
  * @property {Record<string, boolean>} flags one-off facts dreams look at (tenBagger, greenWeek, quitRich…)
@@ -225,6 +227,8 @@ export function newGame(seed) {
     msgs: [],
     over: null,
     history: [],
+    defs: structuredClone(TICKERS),
+    ids: [...TICKER_IDS],
     nodes: {},
     prog: { xp: 0, xpTotal: 0, level: 0, points: 0, rep: 0, repBase: 0, repWealth: 0, dreams: {}, firsts: {}, tradeXp: 0, lessonXp: 0, wk: { pnl: 0, eq0: 0, days: 0, week: -1 }, boostUntil: -1, respecYear: 0 },
     flags: {},
@@ -234,7 +238,7 @@ export function newGame(seed) {
     alerts: [],
     ...lifeExtras(),
   };
-  for (const id of TICKER_IDS) s.tickers[id] = initTicker(id);
+  for (const id of TICKER_IDS) s.tickers[id] = initTicker(s.defs[id]);
   pregenHistory(s, T.HISTORY_DAYS);
   newWeek(s);
   beginDay(s);
@@ -267,6 +271,11 @@ const MIGRATIONS = {
     delete s.milestones;
     delete s.life.xp;
     delete s.life.tradeXpToday;
+  },
+  /** 11 → 12: ticker definitions move into the save so tickers can list and delist (M4). */
+  11: (/** @type {any} */ s) => {
+    s.defs = structuredClone(TICKERS);
+    s.ids = Object.keys(s.tickers).filter((id) => s.defs[id]).sort();
   },
 };
 

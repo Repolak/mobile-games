@@ -5,7 +5,7 @@
  * Priced with Black-Scholes on the ticker's own volatility, plus a dealer markup.
  */
 import { T } from './tuning.js';
-import { TICKERS, OPTION_IDS } from '../content/tickers.js';
+import { optionIds } from './listings.js';
 import { modelVar, ticksDone } from './forecast.js';
 import { dateOf, isTradingDay } from './clock.js';
 import { skillLevel, tradeXp, first } from './progression.js';
@@ -94,7 +94,7 @@ function book(s, r) {
  */
 export function buyOption(s, sym, kind, strike, exp, qty) {
   if (skillLevel(s) < T.OPT_SKILL) return `Options unlock at level ${T.OPT_SKILL}`;
-  if (!OPTION_IDS.includes(sym)) return 'No options on this stock';
+  if (!optionIds(s).includes(sym)) return 'No options on this stock';
   if (s.phase !== 'market') return 'Options trade while the market is open';
   if (kind !== 'call' && kind !== 'put') return 'Pick call or put';
   if (!Number.isInteger(qty) || qty < 1 || qty > 1000) return 'Pick how many contracts';

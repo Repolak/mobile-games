@@ -1,6 +1,6 @@
 // @ts-check
 /** News tab: the feed and the earnings calendar. */
-import { STOCK_IDS, TICKERS } from '../../content/tickers.js';
+import { stockIds } from '../../sim/listings.js';
 import { visibleNews, earningsIn, newsDelay } from '../../sim/news.js';
 import { has } from '../../sim/progression.js';
 import { tickTime, fmtDate } from '../../sim/clock.js';
@@ -47,11 +47,11 @@ export function newsScreen() {
         const kind = n.kind === 'earnings' ? '<span class="pill amber">Earnings</span> ' : '';
         return `<div class="nrow"><span class="ntime">${when}</span><span>${tag} ${kind}${esc(n.text)}${newsHint(S, n)}</span></div>`;
       }).join('');
-      const cal = STOCK_IDS.map((id) => ({ id, d: earningsIn(S, id) }))
+      const cal = stockIds(S).map((id) => ({ id, d: earningsIn(S, id) }))
         .filter((x) => x.d >= 0)
         .sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1))
         .slice(0, 6)
-        .map((x) => `<div class="crow"><button class="tag" data-act="sym:${x.id}">${x.id}</button><span>${esc(TICKERS[x.id].name)}</span><b>${x.d === 0 ? 'Today' : `${x.d} day${x.d === 1 ? '' : 's'}`}</b></div>`)
+        .map((x) => `<div class="crow"><button class="tag" data-act="sym:${x.id}">${x.id}</button><span>${esc(S.defs[x.id].name)}</span><b>${x.d === 0 ? 'Today' : `${x.d} day${x.d === 1 ? '' : 's'}`}</b></div>`)
         .join('');
       setHtml(root, `
         <h2>News</h2>

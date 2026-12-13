@@ -7,7 +7,10 @@
  */
 import { T } from './tuning.js';
 import { normal, rand } from './rng.js';
-import { TICKERS, TICKER_IDS, SECTORS } from '../content/tickers.js';
+import { TICKERS, SECTORS } from '../content/tickers.js';
+import { defKey } from './listings.js';
+
+/** @typedef {import('../content/tickers.js').TickerDef} TickerDef */
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {import('./state.js').TickerState} TickerState */
@@ -55,28 +58,27 @@ export const newsVar = (sig) => { const f = sig / 4; return f * f + 2 * f * sig 
 
 /**
  * Company news per trading day for a ticker: during the session and overnight.
- * @param {string} id @returns {{intra:number, night:number}}
+ * @param {TickerDef} c @returns {{intra:number, night:number}}
  */
-export function newsPerDay(id) {
-  const c = TICKERS[id];
+export function newsPerDay(c) {
   if (T.CLASS[c.cls].news <= 0) return { intra: 0, night: 0 };
   if (c.cls === 'penny') return { intra: T.PENNY_NEWS_PER_DAY / N_PENNY, night: 0 };
   if (c.cls === 'coin') return { intra: T.COIN_NEWS_PER_DAY / N_COIN, night: 0 };
   return { intra: T.NEWS_PER_DAY / N_NEWS, night: T.OVERNIGHT_NEWS / N_NEWS };
 }
 
-/** Regular stocks share the news flow. */
-const N_NEWS = TICKER_IDS.filter((x) => SECTORS.includes(TICKERS[x].sector) && T.CLASS[TICKERS[x].cls].news > 0).length || 1;
-const N_PENNY = TICKER_IDS.filter((x) => TICKERS[x].cls === 'penny').length || 1;
-const N_COIN = TICKER_IDS.filter((x) => TICKERS[x].cls === 'coin').length || 1;
+/** Each ticker's share of the news flow is fixed by the launch line-up, so listings never change it. */
+const LAUNCH = Object.values(TICKERS);
+export const N_NEWS = LAUNCH.filter((c) => SECTORS.includes(c.sector) && T.CLASS[c.cls].news > 0).length || 1;
+export const N_PENNY = LAUNCH.filter((c) => c.cls === 'penny').length || 1;
+export const N_COIN = LAUNCH.filter((c) => c.cls === 'coin').length || 1;
 
 /**
  * Daily variance of the permanent part (true value), averaged over regimes. Used to remove the
  * volatility drag so the true value's average yearly return equals the ticker's `g`.
- * @param {string} id
+ * @param {TickerDef} c
  */
-export function permVarDaily(id) {
-  const c = TICKERS[id];
+export function permVarDaily(c) {
   const C = T.CLASS[c.cls];
   const intraday = T.MARKET_TICKS * REG_STATS.ev2 * REG_STATS.vc2 *
     ((c.beta * T.MKT_SIGMA * T.MKT_PERM) ** 2 + (c.gamma * T.SECTOR_SIGMA * T.SECTOR_PERM) ** 2 + C.sF ** 2);
@@ -89,39 +91,38 @@ export function permVarDaily(id) {
   return intraday + gap + news + earn + macro;
 }
 
-/** @type {Record<string, number>} */
+/** Keyed by `defKey`. @type {Record<string, number>} */
 const DRIFT_CACHE = {};
 /**
  * Daily drift of the log true value: ln(1+g)/252 minus half the daily variance, so the
  * average (arithmetic) yearly return is g, however wild the stock is.
- * @param {string} id
+ * @param {TickerDef} c
  */
-export function dailyDrift(id) {
-  if (DRIFT_CACHE[id] === undefined) {
-    const regimeDrift = TICKERS[id].beta * T.MKT_PERM * REG_STATS.drift * T.MARKET_TICKS;
-    DRIFT_CACHE[id] = Math.log(1 + TICKERS[id].g) / 252 - 0.5 * permVarDaily(id) - regimeDrift;
+export function dailyDrift(c) {
+  const key = defKey(c);
+  if (DRIFT_CACHE[key] === undefined) {
+    const regimeDrift = c.beta * T.MKT_PERM * REG_STATS.drift * T.MARKET_TICKS;
+    DRIFT_CACHE[key] = Math.log(1 + c.g) / 252 - 0.5 * permVarDaily(c) - regimeDrift;
   }
-  return DRIFT_CACHE[id];
+  return DRIFT_CACHE[key];
 }
 
 /** @param {number} lp */
 const toPx = (lp) => Math.max(1, Math.round(Math.exp(lp)));
 
-/** Shares outstanding from the starting market cap. @param {string} id */
-export function sharesOf(id) {
-  const c = TICKERS[id];
+/** Shares outstanding from the starting market cap. @param {TickerDef} c */
+export function sharesOf(c) {
   return c.capM > 0 ? Math.round((c.capM * 1e8) / c.px) : 0;
 }
 
-/** @param {string} id @returns {TickerState} */
-export function initTicker(id) {
-  const c = TICKERS[id];
+/** @param {TickerDef} c @returns {TickerState} */
+export function initTicker(c) {
   const lf = Math.log(c.px);
   return {
     lf, D: 0, M: 0, H: 30, SI: T.CLASS[c.cls].si, pool: 0,
     eI: null, eL: 0, run: 0, sq: null,
     px: c.px, o: c.px, h: c.px, l: c.px, pc: c.px, v: 0,
-    m5: [], h1: [], d1: [], shares: sharesOf(id),
+    m5: [], h1: [], d1: [], shares: sharesOf(c),
   };
 }
 
@@ -141,15 +142,15 @@ export function openDay(s) {
   const reg = T.REGIME[s.market.regime];
   const mg = normal(rs) * T.GAP_MKT * reg.vol + s.market.pool;
   s.market.pool = 0;
-  for (const id of TICKER_IDS) {
-    const c = TICKERS[id];
+  for (const id of s.ids) {
+    const c = s.defs[id];
     const C = T.CLASS[c.cls];
     const k = s.tickers[id];
     const e1 = normal(rs);
     const e2 = normal(rs);
     const news = k.pool;
     k.pool = 0;
-    k.lf += dailyDrift(id) + c.beta * mg * T.MKT_PERM + e1 * C.gap * 0.5 * reg.vol + news * C.perm;
+    k.lf += dailyDrift(c) + c.beta * mg * T.MKT_PERM + e1 * C.gap * 0.5 * reg.vol + news * C.perm;
     k.D = k.D * Math.pow(1 - C.kappa, 30) + c.beta * mg * (1 - T.MKT_PERM) + e2 * C.gap * 0.5 * reg.vol + news * (1 - C.perm);
     k.M *= 0.5;
     k.pc = k.px;
@@ -177,8 +178,8 @@ export function marketTick(s) {
   for (const name of SECTORS) sec[name] = normal(rs) * T.SECTOR_SIGMA * sc;
   const newHour = s.tick % HOUR_TICKS === 0;
 
-  for (const id of TICKER_IDS) {
-    const c = TICKERS[id];
+  for (const id of s.ids) {
+    const c = s.defs[id];
     const C = T.CLASS[c.cls];
     const k = s.tickers[id];
     const shock = k.pool * T.SHOCK_RATE;
@@ -246,8 +247,8 @@ function squeezeStep(k) {
 /** End of each hourly candle: hype, short interest, squeeze trigger. @param {State} s */
 function hourEnd(s) {
   const rs = s.rng.market;
-  for (const id of TICKER_IDS) {
-    const c = TICKERS[id];
+  for (const id of s.ids) {
+    const c = s.defs[id];
     const C = T.CLASS[c.cls];
     const k = s.tickers[id];
     const b = k.h1[k.h1.length - 1];
@@ -271,9 +272,9 @@ function hourEnd(s) {
 
 /** Store today's daily candle; penny and coin reverse splits. @param {State} s */
 export function closeDay(s) {
-  for (const id of TICKER_IDS) {
+  for (const id of s.ids) {
     const k = s.tickers[id];
-    const cls = TICKERS[id].cls;
+    const cls = s.defs[id].cls;
     if ((cls === 'penny' || cls === 'coin') && k.px < T.PENNY_SPLIT_BELOW) reverseSplit(s, id);
     k.d1.push([k.o, k.h, k.l, k.px, k.v, r5(k.lf)]);
     if (k.d1.length > T.D1_CAP) k.d1.splice(0, k.d1.length - T.D1_CAP);
@@ -302,7 +303,7 @@ function reverseSplit(s, id) {
     if (q === 0) delete s.positions[id];
   }
   s.orders = s.orders.filter((o) => o.sym !== id);
-  s.news.push({ id: s.nextId++, day: s.day, tick: s.tick, vis: -1, sym: id, text: `${TICKERS[id].name} does a 1-for-10 reverse split`, I: 0, kind: 'news' });
+  s.news.push({ id: s.nextId++, day: s.day, tick: s.tick, vis: -1, sym: id, text: `${s.defs[id].name} does a 1-for-10 reverse split`, I: 0, kind: 'news' });
 }
 
 /**
@@ -311,7 +312,7 @@ function reverseSplit(s, id) {
  * @param {string} id
  */
 export function quote(s, id) {
-  const c = TICKERS[id];
+  const c = s.defs[id];
   const k = s.tickers[id];
   const reg = T.REGIME[s.market.regime];
   const bps = T.CLASS[c.cls].bps * reg.spread * (1 + Math.min(3, Math.abs(k.pool) * 15)) * (1 + (k.H / 100) * 0.3);
@@ -328,7 +329,7 @@ export function quote(s, id) {
  */
 export function slippage(s, id, qty) {
   const k = s.tickers[id];
-  const C = T.CLASS[TICKERS[id].cls];
+  const C = T.CLASS[s.defs[id].cls];
   const mv = k.m5.length ? k.m5[k.m5.length - 1][4] : Math.round(C.vol * VOL_CURVE[0]);
   const ratio = Math.min(T.SLIP_CAP, qty / Math.max(1, mv * T.SLIP_DEPTH));
   if (ratio < 0.2) return 0;

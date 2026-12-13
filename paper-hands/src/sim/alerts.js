@@ -3,7 +3,6 @@
 import { T } from './tuning.js';
 import { HOUR_TICKS } from './market.js';
 import { setupsFor, toolLevel, ALERT_NODES, alertNoise } from './forecast.js';
-import { TICKER_IDS } from '../content/tickers.js';
 
 /** @typedef {import('./state.js').State} State */
 
@@ -28,7 +27,7 @@ export function trackAlerts(s) {
   const lv = toolLevel(s, ALERT_NODES);
   if (!lv) return;
   const n = alertNoise(s);
-  for (const id of TICKER_IDS) {
+  for (const id of s.ids) {
     for (const a of setupsFor(s, id, lv, n, s.tick)) {
       if (s.alerts.some((x) => x.sym === id && x.setup === a.setup && x.hit < 0)) continue;
       s.alerts.push({ sym: id, setup: a.setup, dir: a.dir, p: Math.round(a.p * 100) / 100, tgt: a.tgt, px: s.tickers[id].px, at: now, end: now + a.h, hit: -1 });

@@ -1,7 +1,6 @@
 // @ts-check
 /** Positions, equity, buying power, margin math. All money in int cents. */
 import { T } from './tuning.js';
-import { TICKER_IDS } from '../content/tickers.js';
 import { assetValue, loanTotal } from './finance.js';
 import { optionsValue } from './options.js';
 
@@ -41,14 +40,14 @@ export const qtyOf = (s, id) => (s.positions[id] ? s.positions[id].qty : 0);
 /** @param {State} s */
 export function longMV(s) {
   let v = 0;
-  for (const id of TICKER_IDS) { const q = qtyOf(s, id); if (q > 0) v += q * s.tickers[id].px; }
+  for (const id of s.ids) { const q = qtyOf(s, id); if (q > 0) v += q * s.tickers[id].px; }
   return v;
 }
 
 /** Absolute value of short positions. @param {State} s */
 export function shortMV(s) {
   let v = 0;
-  for (const id of TICKER_IDS) { const q = qtyOf(s, id); if (q < 0) v -= q * s.tickers[id].px; }
+  for (const id of s.ids) { const q = qtyOf(s, id); if (q < 0) v -= q * s.tickers[id].px; }
   return v;
 }
 

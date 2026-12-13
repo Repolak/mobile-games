@@ -2,7 +2,6 @@
 /** Bottom sheet for placing orders. */
 import { T } from '../sim/tuning.js';
 import { sneakRisk } from '../sim/career.js';
-import { TICKERS } from '../content/tickers.js';
 import { quote } from '../sim/market.js';
 import { buyingPower, qtyOf } from '../sim/portfolio.js';
 import { access, tilted } from '../sim/life.js';
@@ -36,7 +35,7 @@ function build(ctx) {
   const sh = ctx.ui.sheet;
   if (!sh) return;
   const el = $('sheet');
-  const c = TICKERS[sh.sym];
+  const c = ctx.S.defs[sh.sym];
   const kinds = [['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']];
   const tired = tilted(ctx.S);
   const st = tired ? 2 : 1;

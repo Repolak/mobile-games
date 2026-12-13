@@ -51,10 +51,10 @@ test('true value drift and variance match the model (so the average return is g)
     const a = acc[id];
     const mean = a.sum / a.n;
     const v = a.sq / a.n - mean * mean;
-    const model = permVarDaily(id);
+    const model = permVarDaily(TICKERS[id]);
     assert.ok(v > model * 0.75 && v < model * 1.3, `${id} variance ${v.toFixed(5)} vs model ${model.toFixed(5)}`);
     const se = Math.sqrt(v / a.n);
-    assert.ok(Math.abs(mean - dailyDrift(id)) < 4 * se, `${id} drift ${mean.toFixed(5)} vs ${dailyDrift(id).toFixed(5)} (se ${se.toFixed(5)})`);
+    assert.ok(Math.abs(mean - dailyDrift(TICKERS[id])) < 4 * se, `${id} drift ${mean.toFixed(5)} vs ${dailyDrift(TICKERS[id]).toFixed(5)} (se ${se.toFixed(5)})`);
   }
 });
 
