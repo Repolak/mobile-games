@@ -1141,3 +1141,13 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M4: brackets (NV2) attach to market and limit entries (not stops or futures); legs are one-cancels-other and reduce-only, and a limit entry gets its legs when it fills | A stop leg must never open a new short after you close by hand |
 | 2026-12-13 | M4: All In (NV21) needs margin on and free trading time; buys 10× equity of one stock or coin; margin calls are off until that close, then normal rules apply (an open All In is sold at 4:00). The UI offers the long side | §9.4 "no margin call until the next close" |
 | 2026-12-13 | M4: Hedger (NV24) buys MKT puts one strike below the money, next Friday, contracts = beta-weighted holdings ÷ (MKT × 100), paid from cash | §9.4 |
+| 2026-12-13 | M5: saves go to schema 13 (`world`, `deals`) | Crises, eras, inflation and takeovers live in the save |
+| 2026-12-13 | M5: crisis and era effects are per-tick pushes (`worldPush`) into true value (build, crash, recovery, era tilt) or into D (peak); forecasts add the same pushes, assuming the current phase holds over the horizon | One code path for price and tools. Phases last ≥ 1 week, cones reach 1 week |
+| 2026-12-13 | M5: crash drop is spread evenly over the drawn crash length; the Crash warning alert mixes each morning the crash could start (honest uniform phase-length odds) with the average crash fall | §4.5 crash warning, honest-odds rule |
+| 2026-12-13 | M5: flash crash schedule is drawn in the morning but forecasts only see it from its first tick | §6.2 "no warning tool" |
+| 2026-12-13 | M5: home prices drop 10–25% at every crisis crash; layoffs roll once per arc at the crash start | §6.1 life effects |
+| 2026-12-13 | M5: themes add The Mall Crash (retail); crisis targets can be a sector or a class (coin, penny) | Every sector can bubble |
+| 2026-12-13 | M5: the CPI index runs now and already scales XP, reputation, IPO and dream thresholds; prices and pay follow CPI in M6 with the life rework | One price path when the shops are rebuilt |
+| 2026-12-13 | M5: when the IPO pool runs out, companies get generated names (`NAME_PARTS`) and tickers; same for pennies | §7.1 |
+| 2026-12-13 | M5: delisted stocks settle their options at the delisting price | Options must not outlive the stock |
+| 2026-12-13 | M5: big moments (crash, flash crash, era, level up, dream) show a full-screen card; `{type:'seen'}` clears it | §6.1 card; also shows M3 moments |

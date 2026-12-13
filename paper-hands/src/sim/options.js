@@ -268,6 +268,18 @@ export function sellOption(s, id, qty) {
   return null;
 }
 
+/** A delisted stock: its options settle now at their value at `px`. @param {State} s @param {string} sym @param {number} px */
+export function settleSym(s, sym, px) {
+  for (const o of s.opts.filter((x) => x.sym === sym)) {
+    const per = o.kind === 'call' ? Math.max(0, px - o.strike) : Math.max(0, o.strike - px);
+    const pay = per * 100 * o.qty;
+    s.cash += pay;
+    book(s, pay - o.cost);
+    msg(s, pay - o.cost >= 0 ? 'good' : 'bad', `${sym} ${o.kind}s settled at ${fmtUsd(Math.abs(pay))} (stock delisted)`);
+  }
+  s.opts = s.opts.filter((x) => x.sym !== sym);
+}
+
 /** At the close: options that expire today (or earlier, after a holiday) pay out. @param {State} s */
 export function expireOptions(s) {
   const keep = [];

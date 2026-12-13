@@ -15,6 +15,7 @@ import { onTap, setHtml } from '../dom.js';
 import { openTrade } from '../tradeSheet.js';
 import { openOptions } from '../optSheet.js';
 import { ALL_IN_LEV } from '../../sim/plays.js';
+import { inTarget } from '../../sim/world.js';
 import { dateOf } from '../../sim/clock.js';
 
 /** @typedef {import('../app.js').Ctx} Ctx */
@@ -191,9 +192,13 @@ export function marketScreen() {
       const k = S.tickers[sym];
       const ch = dayChange(S, sym);
       const e = earningsIn(S, sym);
-      const tag = c.cls === 'fut' ? `<span class="pill">Futures · 1 = ${c.mult} units · ${futLev(S)}× margin</span>`
+      const wc = S.world.crisis;
+      const hot = wc && inTarget(c, wc.tgt) ? `<span class="pill ${wc.phase === 'crash' ? 'down' : 'amber'}">${esc(wc.name)}: ${wc.phase}</span>` : '';
+      const deal = S.deals.find((x) => x.id === sym);
+      const dealTag = deal ? `<span class="pill amber">Takeover at ${usd(deal.offer)}</span>` : '';
+      const tag = hot + dealTag + (c.cls === 'fut' ? `<span class="pill">Futures · 1 = ${c.mult} units · ${futLev(S)}× margin</span>`
         : c.cls === 'coin' ? '<span class="pill">Trades nights and weekends</span>'
-          : c.div ? `<span class="pill">Dividend ${(c.div * 100).toFixed(1)}%</span>` : '';
+          : c.div ? `<span class="pill">Dividend ${(c.div * 100).toFixed(1)}%</span>` : '');
       const earn = e < 0 ? '' : e === 0 ? '<span class="pill amber">Earnings today</span>' : `<span class="pill">Earnings in ${e} trading day${e === 1 ? '' : 's'}</span>`;
       setHtml(head, `
         <div class="m-name"><b>${esc(c.name)}</b> <span class="muted">${sym} · ${esc(c.sector)}</span></div>

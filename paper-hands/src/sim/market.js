@@ -9,6 +9,7 @@ import { T } from './tuning.js';
 import { normal, rand } from './rng.js';
 import { TICKERS, SECTORS } from '../content/tickers.js';
 import { defKey, allHours } from './listings.js';
+import { worldPush, flashAt, absTick } from './world.js';
 
 /** @typedef {import('../content/tickers.js').TickerDef} TickerDef */
 
@@ -207,6 +208,7 @@ export function marketTick(s) {
   const sec = {};
   for (const name of SECTORS) sec[name] = normal(rs) * T.SECTOR_SIGMA * sc;
   const newHour = s.tick % HOUR_TICKS === 0;
+  const flash = flashAt(s, absTick(s));
 
   for (const id of s.ids) {
     const c = s.defs[id];
@@ -219,9 +221,10 @@ export function marketTick(s) {
     const eF = normal(rs);
     const eD = normal(rs);
     const eM = normal(rs);
-    k.lf += k.run + fm * T.MKT_PERM + fs * T.SECTOR_PERM + C.sF * sc * eF + shock * C.perm;
+    const wp = worldPush(s, id);
+    k.lf += k.run + fm * T.MKT_PERM + fs * T.SECTOR_PERM + C.sF * sc * eF + shock * C.perm + wp.f + c.beta * flash;
     k.M = C.rho * k.M + C.sM * sc * eM + hypePush(k.H, C.sM, reg.vol);
-    k.D = k.D * (1 - C.kappa) + k.M + fm * (1 - T.MKT_PERM) + fs * (1 - T.SECTOR_PERM) + C.sD * sc * eD + shock * (1 - C.perm) + squeezeStep(k);
+    k.D = k.D * (1 - C.kappa) + k.M + fm * (1 - T.MKT_PERM) + fs * (1 - T.SECTOR_PERM) + C.sD * sc * eD + shock * (1 - C.perm) + squeezeStep(k) + wp.d;
 
     const o = k.px;
     const px = toPx(k.lf + k.D);

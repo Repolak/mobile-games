@@ -2,13 +2,14 @@
 /** Game state shape, new game, and save migrations. */
 import { T } from './tuning.js';
 import { makeRng } from './rng.js';
+import { newWorld } from './world.js';
 import { TICKERS, TICKER_IDS } from '../content/tickers.js';
 import { initTicker } from './market.js';
 import { pregenHistory, beginDay } from './day.js';
 import { newWeek } from './gamble.js';
 import { TEAMS } from '../content/social.js';
 
-export const SCHEMA = 12;
+export const SCHEMA = 13;
 
 /**
  * @typedef {Object} TickerState
@@ -183,6 +184,8 @@ export const SCHEMA = 12;
  * @property {string[]} ids tickers trading now, sorted
  * @property {number} [nightTrade] last evening you traded crypto or futures
  * @property {import('./corporate.js').Ipo[]} ipos announced IPOs
+ * @property {import('./world.js').World} world crises, eras, inflation
+ * @property {import('./corporate.js').Deal[]} deals takeover offers waiting to close
  * @property {{sym:string, day:number, year:number}|null} [allIn] All In (NV21): no margin call on this day
  * @property {Record<string, boolean>} nodes skill tree nodes owned (DESIGN §9)
  * @property {Prog} prog XP, level, points, reputation, dreams
@@ -237,6 +240,8 @@ export function newGame(seed) {
     defs: structuredClone(TICKERS),
     ids: [...TICKER_IDS],
     ipos: [],
+    deals: [],
+    world: newWorld(),
     nodes: {},
     prog: { xp: 0, xpTotal: 0, level: 0, points: 0, rep: 0, repBase: 0, repWealth: 0, dreams: {}, firsts: {}, tradeXp: 0, lessonXp: 0, wk: { pnl: 0, eq0: 0, days: 0, week: -1 }, boostUntil: -1, respecYear: 0 },
     flags: {},
@@ -287,6 +292,11 @@ const MIGRATIONS = {
     s.defs = structuredClone(TICKERS);
     s.ids = Object.keys(s.tickers).filter((id) => s.defs[id]).sort();
     s.ipos = [];
+  },
+  /** 12 → 13: the world (crises, eras, inflation) and takeover deals (M5). */
+  12: (/** @type {any} */ s) => {
+    s.world = newWorld();
+    s.deals = [];
   },
 };
 

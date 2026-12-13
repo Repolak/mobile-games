@@ -15,6 +15,7 @@ import { usd, usdShort, signed, dir, esc } from './fmt.js';
 import { $, onTap, setHtml, setText, bar } from './dom.js';
 import { blip, unlockAudio } from './sound.js';
 import { updateTrade, closeTrade } from './tradeSheet.js';
+import { momentHtml } from './moments.js';
 import { updateOptions, closeOptions, optionsOpen } from './optSheet.js';
 import { marketScreen } from './screens/market.js';
 import { portfolioScreen } from './screens/portfolio.js';
@@ -286,6 +287,7 @@ export function start() {
     if (ui.confirm) return 'confirm';
     if (S.phase === 'over') return `over:${S.day}`;
     if (!ui.tutDone) return 'tut';
+    if (S.moments.length) return `moment:${S.moments.length}:${S.moments[0].kind}:${S.moments[0].id}`;
     if (S.pendingEvent) return `event:${S.day}:${S.pendingEvent.id}`;
     if (S.phase === 'summary') return `summary:${S.day}`;
     if (S.phase === 'morning' && ui.morningSeen !== S.day) return `morning:${S.day}:${S.schedule}`;
@@ -314,6 +316,7 @@ export function start() {
     else if (a === 'yes') { const c = ui.confirm; ui.confirm = null; if (c) c.yes(); }
     else if (a === 'no') ui.confirm = null;
     else if (a === 'new') ctx.newGame();
+    else if (a === 'seen') ctx.dispatch({ type: 'seen' });
     modalKey = '#redraw';
   });
 
@@ -343,6 +346,7 @@ export function start() {
       return `<h2>Tonight</h2><p class="lead">${esc(eventText(S))}</p>
         <div class="choices">${e.choices.map((c, i) => `<button class="wide" data-act="choice:${i}">${esc(c.label)}</button>`).join('')}</div>`;
     }
+    if (kind === 'moment') return momentHtml(S);
     if (kind === 'summary') {
       const m = /** @type {any} */ (S.summary);
       if (!m) return '';

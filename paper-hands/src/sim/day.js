@@ -7,7 +7,8 @@ import { overnightNews, rollTickNews } from './news.js';
 import { checkOrders, cancelAll, marginCheck, chargeFinancing, settleFutures } from './orders.js';
 import { expireOptions } from './options.js';
 import { trackAlerts } from './alerts.js';
-import { payDividends, pennyLifecycle, ipoDay } from './corporate.js';
+import { payDividends, listingDay, ipoDay } from './corporate.js';
+import { crisisDay, crisisNight, worldEvents, worldMonth, worldTick } from './world.js';
 import { equity, netWorth, pendingTransfers } from './portfolio.js';
 import { rollEvent } from './events.js';
 import { progressDay, newTradingWeek, closeTradingDay, checkDreams, updateRep } from './progression.js';
@@ -74,6 +75,7 @@ export function beginDay(s) {
   if (d.weekday === 5) playWeek(s);
 
   if (d.dom === 1) {
+    worldMonth(s);
     const rent = rentOf(s);
     if (rent <= 0) l.missedRent = 0;
     else if (s.bank >= rent) {
@@ -109,7 +111,9 @@ export function beginDay(s) {
     if (s.prog.wk.week !== week) { newTradingWeek(s, equity(s)); s.prog.wk.week = week; }
     s.tradingDay++;
     regimeStep(s);
-    pennyLifecycle(s);
+    crisisDay(s);
+    listingDay(s);
+    worldEvents(s);
     overnightNews(s);
     openDay(s);
     ipoDay(s);
@@ -149,6 +153,7 @@ export function advanceTick(s) {
   if (s.phase !== 'market') return;
   trackAlerts(s);
   rollTickNews(s);
+  worldTick(s);
   marketTick(s);
   checkOrders(s);
   marginCheck(s);
@@ -219,6 +224,7 @@ export function sleep(s) {
   if (l.hospital > 0 && !s.today.notes.includes('Burned out')) l.hospital--;
   nightly(s);
   habitDecay(s);
+  crisisNight(s);
 
   const net = netWorth(s);
   s.history.push(net);

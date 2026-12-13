@@ -17,6 +17,7 @@ import { isTradingDay } from './clock.js';
 
 /** @typedef {import('../content/tickers.js').TickerDef} TickerDef */
 import { VOL_CURVE, HOUR_TICKS, HOURS_PER_DAY, dailyDrift, newsVar, newsPerDay, hypePush } from './market.js';
+import { worldPush, flashAt, absTick, phaseEndOn, crashRate, inTarget } from './world.js';
 import { earningsIn } from './news.js';
 
 /** @typedef {import('./state.js').State} State */
@@ -215,6 +216,10 @@ export function horizon(s, id, t0, h) {
   let sq = tk.sq ? { ...tk.sq } : null;
   let H = tk.H;
   let d = 0;
+  // World: era tilt and crisis phase (assumed to hold over the horizon), and a flash crash once it has begun.
+  const wp = worldPush(s, id);
+  const beta = s.defs[id].beta;
+  const now = absTick(s);
   for (let j = 0; j < n; j++) {
     const st = seq[j];
     if (st < 0) {
@@ -228,8 +233,8 @@ export function horizon(s, id, t0, h) {
     }
     const sh = pool * T.SHOCK_RATE; pool -= sh;
     const ms = mpool * T.SHOCK_RATE * s.defs[id].beta; mpool -= mpool * T.SHOCK_RATE;
-    pushF[j] += sh * k.p + ms * Pm + reg.drift * s.defs[id].beta * Pm;
-    pushD[j] += sh * (1 - k.p) + ms * (1 - Pm) + reg.drift * s.defs[id].beta * (1 - Pm);
+    pushF[j] += sh * k.p + ms * Pm + reg.drift * s.defs[id].beta * Pm + wp.f + beta * flashAt(s, (s.tradingDay + d) * T.MARKET_TICKS + st, now);
+    pushD[j] += sh * (1 - k.p) + ms * (1 - Pm) + reg.drift * s.defs[id].beta * (1 - Pm) + wp.d;
     pushM[j] += hypePush(H, k.C.sM, k.vol);
     if (st % HOUR_TICKS === HOUR_TICKS - 1) H = H * T.HYPE_DECAY_HOUR + T.HYPE_BASE_HOUR;
     if (sq) {
@@ -569,6 +574,24 @@ export function setupsFor(s, id, lv, n, t0) {
       const h = (eIn - 1) * day + (day - t0) + HOUR_TICKS;
       if (e.pBeat > 0.5) add('runup', 1, h, move(1));
     }
+  }
+  // Crash warning (CS20): a crisis at its peak; short the target over a week. The odds mix every
+  // morning the crash could start on (honest phase-length odds) with the crash's average fall.
+  const cr = s.world.crisis;
+  if (s.nodes.CS20 && cr && cr.phase === 'peak' && inTarget(c, cr.tgt)) {
+    const h = 5 * day;
+    const tgt = Math.max(1, Math.round(tk.px * (1 - move(5))));
+    const f = forecast(s, id, h, e, t0);
+    const x = Math.log(tgt) - e.lnP;
+    const rate = crashRate(s, id);
+    let p = 0, left = 1;
+    for (let kk = 1; kk <= 5; kk++) {
+      const q = phaseEndOn(cr, kk);
+      left -= q;
+      p += q * fcdf({ ...f, mu: f.mu - rate * ((5 - kk) * day + t0) }, x);
+    }
+    p += left * fcdf(f, x);
+    if (p >= ALERT_MIN_P) out.push({ sym: id, setup: 'crash', dir: -1, h, tgt, p });
   }
   return out;
 }

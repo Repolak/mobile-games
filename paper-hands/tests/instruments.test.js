@@ -8,7 +8,7 @@ import { equity, futMargin, leverage, buyingPower, maintenance, qtyOf } from '..
 import { chargeFinancing, settleFutures, marginCheck } from '../src/sim/orders.js';
 import { offHoursStep } from '../src/sim/market.js';
 import { nightSteps } from '../src/sim/forecast.js';
-import { payDividends, pennyLifecycle, ipoDay, delist, ipoCap } from '../src/sim/corporate.js';
+import { payDividends, listingDay, ipoDay, delist, ipoCap } from '../src/sim/corporate.js';
 import { pennyIds, listed, coinIds, futIds } from '../src/sim/listings.js';
 import { isTradingDay } from '../src/sim/clock.js';
 import { T } from '../src/sim/tuning.js';
@@ -139,7 +139,7 @@ test('penny busts delist at $0 and a new penny lists', () => {
   try {
     // Force every penny to bust today.
     const save = s.rng.news.slice();
-    pennyLifecycle(s);
+    listingDay(s);
     s.rng.news = save;
   } finally { T.PENNY_BUST_YEAR = bust; }
   // The module reads the rate at load; test delisting directly too.
@@ -148,7 +148,7 @@ test('penny busts delist at $0 and a new penny lists', () => {
   assert.equal(qtyOf(s, 'FIZZ'), 0);
   assert.ok(s.defs.FIZZ, 'history stays');
   const s2 = newGame(9);
-  for (let i = 0; i < 2000 && pennyIds(s2).includes('FIZZ'); i++) pennyLifecycle(s2);
+  for (let i = 0; i < 2000 && pennyIds(s2).includes('FIZZ'); i++) listingDay(s2);
   assert.equal(pennyIds(s2).length, 4, 'always 4 pennies while the pool lasts');
   assert.ok(!pennyIds(s2).includes('FIZZ') || true);
 });

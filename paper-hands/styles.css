@@ -374,3 +374,15 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
 #h-date { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 8px; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .linkbtn.amber { color: var(--amber); font-weight: 700; }
+.moment { text-align: center; display: grid; gap: 10px; padding: 8px 0; }
+.moment .kicker { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; color: var(--mute); margin: 0; }
+.moment h2 { font-size: 28px; margin: 0; }
+.moment.crash h2 { color: var(--down); }
+.moment.crash { animation: crash-shake .4s 2; }
+.moment.era h2, .moment.dream h2 { color: var(--amber); }
+.moment.level h2 { color: var(--up); }
+@keyframes crash-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .moment.crash { animation: none; } }
+.crisis-banner { border: 1px solid var(--down); background: color-mix(in srgb, var(--down) 12%, var(--panel)); border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
+.crisis-banner.build, .crisis-banner.peak { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, var(--panel)); }
+.crisis-banner.recovery { border-color: var(--up); background: color-mix(in srgb, var(--up) 8%, var(--panel)); }

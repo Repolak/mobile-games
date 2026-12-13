@@ -43,7 +43,7 @@ import { allIn, hedge } from './plays.js';
  *  | {type:'opt', act:'spread', sym:string, kind:'call'|'put', strike:number, sell:number, exp:number, qty:number}
  *  | {type:'opt', act:'sell', id:number, qty:number}
  *  | {type:'node', id:string} | {type:'respec'}
- *  | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
+ *  | {type:'seen'} | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
  */
 
 /** @param {unknown} n */
@@ -149,6 +149,7 @@ function run(s, c) {
     case 'event': return chooseEvent(s, c.choice);
     case 'sleep': return sleep(s);
     case 'nextDay': return nextDay(s);
+    case 'seen': s.moments.shift(); return null;
 
     case 'food': {
       if (!FOOD.some((f) => f.id === c.id)) return 'Unknown food';
