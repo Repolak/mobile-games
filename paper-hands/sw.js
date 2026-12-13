@@ -7,7 +7,7 @@ const FILES = [
   'src/content/assets.js', 'src/content/careers.js', 'src/content/social.js', 'src/content/headlines.js', 'src/content/life.js', 'src/content/lifeEvents.js', 'src/content/tickers.js', 'src/content/tree.js', 'src/content/dreams.js',
   'src/sim/career.js', 'src/sim/finance.js', 'src/sim/gamble.js', 'src/sim/people.js', 'src/sim/options.js', 'src/sim/clock.js', 'src/sim/commands.js', 'src/sim/day.js', 'src/sim/events.js', 'src/sim/life.js',
   'src/sim/market.js', 'src/sim/forecast.js', 'src/sim/alerts.js', 'src/sim/news.js', 'src/sim/orders.js', 'src/sim/portfolio.js', 'src/sim/progression.js',
-  'src/sim/rng.js', 'src/sim/state.js', 'src/sim/tuning.js', 'src/sim/listings.js',
+  'src/sim/rng.js', 'src/sim/state.js', 'src/sim/tuning.js', 'src/sim/listings.js', 'src/sim/corporate.js',
   'src/ui/app.js', 'src/ui/upcoming.js', 'src/ui/optSheet.js', 'src/ui/chart.js', 'src/ui/dom.js', 'src/ui/fmt.js', 'src/ui/sound.js', 'src/ui/tradeSheet.js', 'src/ui/pager.js',
   'src/ui/screens/city.js', 'src/ui/screens/money.js', 'src/ui/screens/life.js', 'src/ui/screens/market.js', 'src/ui/screens/news.js', 'src/ui/screens/portfolio.js', 'src/ui/screens/me.js',
 ];

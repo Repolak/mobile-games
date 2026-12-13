@@ -3,7 +3,7 @@
 import { T } from './tuning.js';
 import { HOUSING, FOOD, UPGRADES } from '../content/life.js';
 import { execute } from './orders.js';
-import { equity, maintenance, shortMV, netWorth } from './portfolio.js';
+import { equity, maintenance, shortMV, netWorth, futMargin } from './portfolio.js';
 import { skillLevel, buyNode, respec, cpi } from './progression.js';
 import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd } from './life.js';
 import { chooseEvent } from './events.js';
@@ -13,6 +13,8 @@ import * as F from './finance.js';
 import { playCasino, blackjack, placeBet } from './gamble.js';
 import { partnerAct } from './people.js';
 import { buyOption, sellOption } from './options.js';
+import { listed, allHours } from './listings.js';
+import { requestIpo } from './corporate.js';
 
 /** @typedef {import('./state.js').State} State */
 
@@ -38,7 +40,8 @@ import { buyOption, sellOption } from './options.js';
  *  | {type:'partner', act:'movein'|'propose'|'breakup', big?:boolean}
  *  | {type:'opt', act:'buy', sym:string, kind:'call'|'put', strike:number, exp:number, qty:number}
  *  | {type:'opt', act:'sell', id:number, qty:number}
- *  | {type:'node', id:string} | {type:'respec'}} Command
+ *  | {type:'node', id:string} | {type:'respec'}
+ *  | {type:'ipo', id:string, amt:number}} Command
  */
 
 /** @param {unknown} n */
@@ -80,13 +83,23 @@ function run(s, c) {
       if (!def) return 'Unknown ticker';
       if (skillLevel(s) < def.unlock) return `Unlocks at level ${def.unlock}`;
       if (!isPosInt(c.qty) || c.qty > 1e7) return 'Quantity must be a whole number';
-      const a = access(s);
-      if (a.mode === 'no') return a.why;
+      if (!listed(s, c.sym)) return 'Not trading any more';
+      // Crypto and futures also trade in the evening (DESIGN §5.5). The first night trade takes a slot, unless Night Owl (NV23).
+      const night = allHours(def) && s.phase === 'evening';
+      if (!night) {
+        const a = access(s);
+        if (a.mode === 'no') return a.why;
+      }
       if (c.kind === 'market') {
-        if (s.phase !== 'market') return 'Market is closed. Use a limit or stop order.';
+        if (s.phase !== 'market' && !night) return 'Market is closed. Use a limit or stop order.';
+        if (night && s.nightTrade !== s.day && !s.nodes.NV23) {
+          if (s.pendingEvent) return 'Answer the event first';
+          if (s.slots <= 0) return 'No time left tonight';
+        }
         const e = execute(s, c.sym, c.side, c.qty);
         if (e) return e;
-        sneakCheck(s);
+        if (night && s.nightTrade !== s.day) { if (!s.nodes.NV23) s.slots--; s.nightTrade = s.day; }
+        if (!night) sneakCheck(s);
         return null;
       }
       if (!isPosInt(c.price)) return 'Enter a price';
@@ -108,7 +121,9 @@ function run(s, c) {
         s.bank -= c.amt;
       } else {
         if (c.amt > s.cash) return 'Not enough cash in the broker account';
-        if (s.marginOn && equity(s) - c.amt < maintenance(s)) return 'That would trigger a margin call';
+        // Keep stock maintenance plus the full futures margin after the withdrawal.
+        if (equity(s) - c.amt < maintenance(s) + Math.round((1 - T.FUT_MAINT) * futMargin(s))) return 'That would trigger a margin call';
+        if (c.amt > s.cash - futMargin(s)) return 'That cash backs your futures';
         s.cash -= c.amt;
         s.today.xferOut += c.amt;
       }
@@ -169,6 +184,7 @@ function run(s, c) {
       return null;
     }
     case 'node': return buyNode(s, c.id);
+    case 'ipo': return requestIpo(s, c.id, c.amt);
     case 'respec': return respec(s, netWorth(s));
     case 'margin': {
       if (c.on) {

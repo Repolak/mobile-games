@@ -2,7 +2,7 @@
 /** Order execution: market fills, pending limit/stop orders, margin calls. */
 import { T } from './tuning.js';
 import { quote, slippage } from './market.js';
-import { applyFill, tradeError, equity, maintenance, qtyOf, shortMV } from './portfolio.js';
+import { applyFill, tradeError, equity, maintenance, qtyOf, shortMV, isFut, futMargin, futLeverage, futNotional, unrealized } from './portfolio.js';
 import { dateOf } from './clock.js';
 import { tradeXp, first } from './progression.js';
 import { msg, clamp, fmtUsd, clampE } from './life.js';
@@ -32,6 +32,7 @@ export function execute(s, id, side, qty, opt = {}) {
     const err = tradeError(s, id, signed, px);
     if (err) return err;
   }
+  if (isFut(s, id)) return executeFut(s, id, side, qty, px, opt.label || '');
   const p = s.positions[id] || (s.positions[id] = { qty: 0, cost: 0 });
   // Cost of the part being closed (for trade XP).
   const closing = p.qty !== 0 && Math.sign(p.qty) !== Math.sign(signed) ? Math.min(qty, Math.abs(p.qty)) : 0;
@@ -55,6 +56,57 @@ export function execute(s, id, side, qty, opt = {}) {
   return null;
 }
 
+/** @param {State} s @param {number} r */
+function book(s, r) {
+  const year = String(dateOf(s.day).year);
+  s.realized[year] = (s.realized[year] || 0) + r;
+  s.today.realized += r;
+}
+
+/**
+ * Settle a futures position's P&L into cash at price px (DESIGN §5.6: marked to market).
+ * @param {State} s @param {string} id @param {number} px
+ */
+function settle(s, id, px) {
+  const p = s.positions[id];
+  if (!p || !p.qty) return 0;
+  const d = p.qty * s.defs[id].mult * (px - (p.mark ?? px));
+  s.cash += d;
+  book(s, d);
+  p.mark = px;
+  return d;
+}
+
+/**
+ * Futures fill: no cash changes hands, only margin. The position is settled to the fill price
+ * first, so every contract carries one mark.
+ * @param {State} s @param {string} id @param {'buy'|'sell'} side @param {number} qty @param {number} px @param {string} label
+ */
+function executeFut(s, id, side, qty, px, label) {
+  const signed = side === 'buy' ? qty : -qty;
+  const mult = s.defs[id].mult;
+  const p = s.positions[id] || (s.positions[id] = { qty: 0, cost: 0, mark: px });
+  settle(s, id, px);
+  const closing = p.qty !== 0 && Math.sign(p.qty) !== Math.sign(signed) ? Math.min(qty, Math.abs(p.qty)) : 0;
+  const closedBasis = closing ? Math.abs(Math.round((p.cost * closing) / p.qty)) : 0;
+  const r = applyFill(p, signed, px) * mult;
+  p.mark = px;
+  if (p.qty === 0) delete s.positions[id];
+  s.today.trades++;
+  s.life.energy = clampE(s, s.life.energy - T.TRADE_ENERGY);
+  // XP counts the gain on the margin put up, like any leveraged trade.
+  if (closing) tradeXp(s, r, Math.round((closedBasis * mult) / futLeverage(s)), 'stock');
+  first(s, 'futures', 'futures trade');
+  const tail = r ? ` (${r > 0 ? '+' : '−'}${fmtUsd(Math.abs(r))} since entry)` : '';
+  msg(s, r < 0 ? 'bad' : 'good', `${label}${side === 'buy' ? 'Bought' : 'Sold'} ${qty} ${id} contract${qty > 1 ? 's' : ''} @ ${fmtUsd(px)}${tail}`);
+  return null;
+}
+
+/** At the close: every futures position settles into cash. @param {State} s */
+export function settleFutures(s) {
+  for (const id of s.ids) if (isFut(s, id) && qtyOf(s, id)) settle(s, id, s.tickers[id].px);
+}
+
 /**
  * Check pending orders against current quotes. Fills or cancels them.
  * @param {State} s
@@ -66,7 +118,8 @@ export function checkOrders(s) {
   for (const o of s.orders.slice().sort((a, b) => a.id - b.id)) {
     const q = quote(s, o.sym);
     let px = 0;
-    if (o.type === 'limit') {
+    if (o.type === 'market') px = fillPrice(s, o.sym, o.side, o.qty);
+    else if (o.type === 'limit') {
       if (o.side === 'buy' && q.ask <= o.price) px = Math.min(o.price, fillPrice(s, o.sym, 'buy', o.qty));
       if (o.side === 'sell' && q.bid >= o.price) px = Math.max(o.price, fillPrice(s, o.sym, 'sell', o.qty));
     } else {
@@ -74,7 +127,7 @@ export function checkOrders(s) {
       if (o.side === 'buy' && q.ask >= o.price) px = fillPrice(s, o.sym, 'buy', o.qty);
     }
     if (!px) { keep.push(o); continue; }
-    const err = execute(s, o.sym, o.side, o.qty, { px, label: o.type === 'stop' ? 'Stop hit: ' : 'Limit filled: ' });
+    const err = execute(s, o.sym, o.side, o.qty, { px, force: o.type === 'market', label: o.type === 'stop' ? 'Stop hit: ' : o.type === 'market' ? 'Squeeze Shield: ' : 'Limit filled: ' });
     if (err) msg(s, 'bad', `Order canceled (${o.side} ${o.qty} ${o.sym}): ${err}`);
   }
   s.orders = keep;
@@ -86,20 +139,25 @@ export function cancelAll(s, why) {
   s.orders = [];
 }
 
-/** Margin call check, once per tick. @param {State} s */
-export function marginCheck(s) {
-  if (s.cash >= 0 && shortMV(s) === 0) { s.callTicks = 0; return; }
+/**
+ * Margin call check, once per tick (and after off-hours moves, with no grace).
+ * @param {State} s @param {boolean} [now] skip the grace period
+ */
+export function marginCheck(s, now = false) {
+  if (s.cash >= 0 && shortMV(s) === 0 && futNotional(s) === 0) { s.callTicks = 0; return; }
   const eq = equity(s);
   if (eq >= maintenance(s)) { s.callTicks = 0; return; }
   s.callTicks++;
-  if (s.callTicks === 1) msg(s, 'bad', `Margin call! Add cash or cut positions within ${T.MARGIN_GRACE} minutes.`);
-  if (s.callTicks <= T.MARGIN_GRACE && eq > 0) return;
-  // Force-close the biggest position.
+  if (s.callTicks === 1 && !now) msg(s, 'bad', `Margin call! Add cash or cut positions within ${T.MARGIN_GRACE * T.TICK_MIN} minutes.`);
+  if (!now && s.callTicks <= T.MARGIN_GRACE && eq > 0) return;
+  // Force-close the biggest position. Risk Manager (NV25): the smallest loser goes first instead.
   let best = '';
-  let size = 0;
+  let score = -Infinity;
   for (const id of s.ids) {
-    const v = Math.abs(qtyOf(s, id) * s.tickers[id].px);
-    if (v > size) { size = v; best = id; }
+    const q = qtyOf(s, id);
+    if (!q) continue;
+    const v = s.nodes.NV25 ? unrealized(s, id) : Math.abs(q * s.tickers[id].px * (isFut(s, id) ? s.defs[id].mult : 1));
+    if (v > score) { score = v; best = id; }
   }
   if (!best) return;
   const q = qtyOf(s, best);
@@ -110,7 +168,12 @@ export function marginCheck(s) {
 export function chargeFinancing(s) {
   let fee = 0;
   if (s.cash < 0) fee += Math.round((-s.cash * T.MARGIN_RATE * (s.nodes.NV6 ? 0.75 : 1)) / 252);
-  fee += Math.round((shortMV(s) * T.BORROW_RATE * (s.nodes.NV7 ? 0.7 : 1)) / 252);
+  for (const id of s.ids) {
+    const q = qtyOf(s, id);
+    if (q >= 0 || isFut(s, id)) continue;
+    const rate = (T.BORROW_BASE + T.BORROW_SI * s.tickers[id].SI) * (s.nodes.NV7 ? 0.7 : 1);
+    fee += Math.round((-q * s.tickers[id].px * rate) / 252);
+  }
   if (fee > 0) {
     s.cash -= fee;
     s.today.bills.push({ label: 'Margin interest and fees', amt: fee });

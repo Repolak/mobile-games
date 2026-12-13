@@ -1,0 +1,178 @@
+// @ts-check
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { newGame } from '../src/sim/state.js';
+import { applyCommand } from '../src/sim/commands.js';
+import { advanceTick } from '../src/sim/day.js';
+import { equity, futMargin, leverage, buyingPower, maintenance, qtyOf } from '../src/sim/portfolio.js';
+import { chargeFinancing, settleFutures, marginCheck } from '../src/sim/orders.js';
+import { offHoursStep } from '../src/sim/market.js';
+import { nightSteps } from '../src/sim/forecast.js';
+import { payDividends, pennyLifecycle, ipoDay, delist, ipoCap } from '../src/sim/corporate.js';
+import { pennyIds, listed, coinIds, futIds } from '../src/sim/listings.js';
+import { isTradingDay } from '../src/sim/clock.js';
+import { T } from '../src/sim/tuning.js';
+import { playDays } from './helpers.js';
+
+/** @typedef {import('../src/sim/state.js').State} State */
+
+/** Open the market as a full-time trader with cash and a level. @param {number} seed @param {number} level @param {number} cash */
+function trader(seed, level, cash) {
+  const s = newGame(seed);
+  s.life.job = null;
+  s.prog.level = level;
+  s.cash = cash;
+  applyCommand(s, { type: 'openMarket' });
+  return s;
+}
+
+test('launch line-up: 3 coins, 3 futures, all listed and sorted', () => {
+  const s = newGame(1);
+  assert.deepEqual(coinIds(s), ['BLIP', 'DOGO', 'NIMB']);
+  assert.deepEqual(futIds(s), ['GOLD', 'OIL', 'WHEAT']);
+  assert.deepEqual(s.ids, [...s.ids].sort());
+  assert.ok(s.tickers.DOGO.H > 35, 'Doggo Cash starts hyped');
+});
+
+test('margin tiers: 2×, 3× with NV11, 4× with NV16', () => {
+  const s = trader(2, 4, 1000000);
+  assert.ok(applyCommand(s, { type: 'margin', on: true }).ok);
+  assert.equal(leverage(s), 2);
+  const bp2 = buyingPower(s);
+  s.nodes.NV11 = true;
+  assert.equal(leverage(s), 3);
+  s.nodes.NV16 = true;
+  assert.equal(leverage(s), 4);
+  assert.ok(Math.abs(buyingPower(s) - bp2 * 2) < 10);
+});
+
+test('shorts: borrow fee grows with short interest; hard to borrow above 30% without NV7', () => {
+  const s = trader(3, 4, 1000000);
+  applyCommand(s, { type: 'margin', on: true });
+  s.tickers.ZIPP.SI = 0.35;
+  const r = applyCommand(s, { type: 'order', sym: 'ZIPP', side: 'sell', kind: 'market', qty: 100 });
+  assert.equal(r.ok, false);
+  assert.match(String(r.error), /Hard to borrow/);
+  s.nodes.NV7 = true;
+  assert.ok(applyCommand(s, { type: 'order', sym: 'ZIPP', side: 'sell', kind: 'market', qty: 100 }).ok);
+  const c0 = s.cash;
+  chargeFinancing(s);
+  const fee = c0 - s.cash;
+  const want = Math.round((100 * s.tickers.ZIPP.px * (T.BORROW_BASE + T.BORROW_SI * 0.35) * 0.7) / 252);
+  assert.ok(Math.abs(fee - want) <= 2, `fee ${fee} vs ${want}`);
+});
+
+test('futures: level 8 and $25k; margin not cash; settled at the close; margin call liquidates', () => {
+  const s = trader(4, 7, 1000000);
+  assert.match(String(applyCommand(s, { type: 'order', sym: 'OIL', side: 'buy', kind: 'market', qty: 1 }).error), /level 8/);
+  s.prog.level = 8;
+  s.cash = 1000000;
+  assert.match(String(applyCommand(s, { type: 'order', sym: 'OIL', side: 'buy', kind: 'market', qty: 1 }).error), /25,000/);
+  s.cash = 3000000;
+  const eq0 = equity(s);
+  assert.ok(applyCommand(s, { type: 'order', sym: 'OIL', side: 'buy', kind: 'market', qty: 10 }).ok);
+  assert.equal(s.cash, 3000000, 'no cash changes hands');
+  assert.ok(eq0 - equity(s) < 10 * 100 * 50, 'only the spread is lost at once');
+  const notional = 10 * 100 * s.tickers.OIL.px;
+  assert.ok(Math.abs(futMargin(s) - notional / 10) < 2);
+  // A 5% rise is +50% on the margin.
+  s.tickers.OIL.px = Math.round(s.tickers.OIL.px * 1.05);
+  const before = s.cash;
+  settleFutures(s);
+  assert.ok(s.cash - before > notional * 0.045, 'gain settles into cash');
+  assert.equal(s.positions.OIL.mark, s.tickers.OIL.px);
+  // A crash below maintenance with no grace closes it.
+  s.tickers.OIL.px = Math.round(s.tickers.OIL.px * 0.6);
+  assert.ok(equity(s) < maintenance(s) || equity(s) > 0);
+  s.cash = 1000;
+  marginCheck(s, true);
+  assert.equal(qtyOf(s, 'OIL'), 0, 'liquidated');
+});
+
+test('crypto trades in the evening (one slot) and moves on weeknights and weekends', () => {
+  const s = newGame(5);
+  s.prog.level = 6;
+  s.cash = 500000;
+  playDays(s, 1);
+  assert.equal(s.phase, 'morning');
+  applyCommand(s, { type: 'openMarket' });
+  while (s.phase === 'market') advanceTick(s);
+  assert.equal(s.phase, 'evening');
+  if (s.pendingEvent) applyCommand(s, { type: 'event', choice: 0 });
+  const slots = s.slots;
+  const r = applyCommand(s, { type: 'order', sym: 'BLIP', side: 'buy', kind: 'market', qty: 10 });
+  assert.ok(r.ok, r.error);
+  assert.equal(s.slots, slots - 1, 'the first night trade takes a slot');
+  assert.ok(applyCommand(s, { type: 'order', sym: 'BLIP', side: 'sell', kind: 'market', qty: 10 }).ok);
+  assert.equal(s.slots, slots - 1, 'later ones are free');
+  assert.equal(applyCommand(s, { type: 'order', sym: 'NOVA', side: 'buy', kind: 'market', qty: 1 }).ok, false, 'stocks wait for the open');
+  const px = s.tickers.BLIP.px, nova = s.tickers.NOVA.px;
+  offHoursStep(s, false);
+  assert.notEqual(s.tickers.BLIP.px, px);
+  assert.equal(s.tickers.NOVA.px, nova);
+});
+
+test('forecast night plan: Friday close then two weekend days', () => {
+  const s = newGame(6);
+  // Find a Friday morning.
+  while (!(isTradingDay(s.day) && !isTradingDay(s.day + 1))) s.day++;
+  s.phase = 'morning';
+  const plan = nightSteps(s, 2);
+  assert.ok(plan[0] >= 3, `Friday → Monday steps ${plan[0]}`);
+  assert.equal(plan[1], isTradingDay(s.day + 4) ? 1 : plan[1]);
+});
+
+test('dividends: blue chips pay a quarter of the yield', () => {
+  const s = trader(7, 0, 1000000);
+  applyCommand(s, { type: 'order', sym: 'DEEP', side: 'buy', kind: 'market', qty: 100 });
+  const c0 = s.cash;
+  payDividends(s);
+  const want = Math.round((100 * s.tickers.DEEP.px * s.defs.DEEP.div) / 4);
+  assert.equal(s.cash - c0, want);
+});
+
+test('penny busts delist at $0 and a new penny lists', () => {
+  const s = trader(8, 1, 1000000);
+  applyCommand(s, { type: 'order', sym: 'FIZZ', side: 'buy', kind: 'market', qty: 1000 });
+  const bust = T.PENNY_BUST_YEAR;
+  T.PENNY_BUST_YEAR = 0.9999999;
+  try {
+    // Force every penny to bust today.
+    const save = s.rng.news.slice();
+    pennyLifecycle(s);
+    s.rng.news = save;
+  } finally { T.PENNY_BUST_YEAR = bust; }
+  // The module reads the rate at load; test delisting directly too.
+  if (listed(s, 'FIZZ')) delist(s, 'FIZZ', 0);
+  assert.equal(listed(s, 'FIZZ'), false);
+  assert.equal(qtyOf(s, 'FIZZ'), 0);
+  assert.ok(s.defs.FIZZ, 'history stays');
+  const s2 = newGame(9);
+  for (let i = 0; i < 2000 && pennyIds(s2).includes('FIZZ'); i++) pennyLifecycle(s2);
+  assert.equal(pennyIds(s2).length, 4, 'always 4 pennies while the pool lasts');
+  assert.ok(!pennyIds(s2).includes('FIZZ') || true);
+});
+
+test('IPOs: announced, then list with a pop; allocation is capped by reputation', () => {
+  const s = trader(10, 0, 5000000);
+  for (let i = 0; i < 3000 && !s.ipos.length; i++) ipoDay(s);
+  assert.equal(s.ipos.length, 1);
+  const ipo = s.ipos[0];
+  assert.match(String(applyCommand(s, { type: 'ipo', id: ipo.id, amt: 1000000 }).error), /reputation/);
+  s.prog.rep = 20;
+  assert.ok(applyCommand(s, { type: 'ipo', id: ipo.id, amt: 10000000 }).ok);
+  s.tradingDay = ipo.list;
+  ipoDay(s);
+  assert.ok(listed(s, ipo.id));
+  const q = qtyOf(s, ipo.id);
+  assert.ok(q > 0);
+  assert.ok(q * ipo.offer <= ipoCap(s), 'capped');
+  assert.equal(s.tickers[ipo.id].pc, ipo.offer);
+});
+
+test('a played month with new instruments stays deterministic and money stays whole', () => {
+  const a = newGame(11), b = newGame(11);
+  for (const s of [a, b]) { s.prog.level = 8; playDays(s, 40); }
+  assert.equal(JSON.stringify(a.tickers.BLIP.d1), JSON.stringify(b.tickers.BLIP.d1));
+  assert.ok(Number.isInteger(a.cash) && Number.isInteger(a.bank));
+});

@@ -8,7 +8,7 @@
 import { T } from './tuning.js';
 import { normal, rand } from './rng.js';
 import { TICKERS, SECTORS } from '../content/tickers.js';
-import { defKey } from './listings.js';
+import { defKey, allHours } from './listings.js';
 
 /** @typedef {import('../content/tickers.js').TickerDef} TickerDef */
 
@@ -119,7 +119,7 @@ export function sharesOf(c) {
 export function initTicker(c) {
   const lf = Math.log(c.px);
   return {
-    lf, D: 0, M: 0, H: 30, SI: T.CLASS[c.cls].si, pool: 0,
+    lf, D: 0, M: 0, H: c.h0 ?? 30, SI: T.CLASS[c.cls].si, pool: 0,
     eI: null, eL: 0, run: 0, sq: null,
     px: c.px, o: c.px, h: c.px, l: c.px, pc: c.px, v: 0,
     m5: [], h1: [], d1: [], shares: sharesOf(c),
@@ -146,21 +146,51 @@ export function openDay(s) {
     const c = s.defs[id];
     const C = T.CLASS[c.cls];
     const k = s.tickers[id];
-    const e1 = normal(rs);
-    const e2 = normal(rs);
-    const news = k.pool;
-    k.pool = 0;
-    k.lf += dailyDrift(c) + c.beta * mg * T.MKT_PERM + e1 * C.gap * 0.5 * reg.vol + news * C.perm;
-    k.D = k.D * Math.pow(1 - C.kappa, 30) + c.beta * mg * (1 - T.MKT_PERM) + e2 * C.gap * 0.5 * reg.vol + news * (1 - C.perm);
-    k.M *= 0.5;
-    k.pc = k.px;
-    k.px = toPx(k.lf + k.D);
+    if (allHours(c)) {
+      // Coins and futures already moved off-hours (offHoursStep); the day starts where they are.
+      k.pc = k.d1.length ? k.d1[k.d1.length - 1][3] : k.px;
+    } else {
+      const e1 = normal(rs);
+      const e2 = normal(rs);
+      const news = k.pool;
+      k.pool = 0;
+      k.lf += dailyDrift(c) + c.beta * mg * T.MKT_PERM + e1 * C.gap * 0.5 * reg.vol + news * C.perm;
+      k.D = k.D * Math.pow(1 - C.kappa, 30) + c.beta * mg * (1 - T.MKT_PERM) + e2 * C.gap * 0.5 * reg.vol + news * (1 - C.perm);
+      k.M *= 0.5;
+      k.pc = k.px;
+      k.px = toPx(k.lf + k.D);
+    }
     k.o = k.h = k.l = k.px;
     // Overnight: hype cools for ~17 hours; a big gap heats it.
     const zg = Math.abs(Math.log(k.px / k.pc)) / (Math.max(C.gap, 0.004) * reg.vol);
     k.H = clampH(k.H * T.HYPE_DECAY_HOUR ** 17.5 + Math.min(T.HYPE_MOVE_CAP, T.HYPE_MOVE * Math.max(0, zg - 1) ** 2));
     k.v = 0;
     k.m5 = [];
+  }
+}
+
+/**
+ * Crypto and futures move outside market hours (DESIGN §2.3): one step after each close
+ * (the weeknight) and one on each weekend day or holiday. Same size as an overnight gap.
+ * @param {State} s @param {boolean} weeknight the step after a close (carries the daily drift)
+ */
+export function offHoursStep(s, weeknight) {
+  const rs = s.rng.market;
+  const reg = T.REGIME[s.market.regime];
+  const mg = normal(rs) * T.GAP_MKT * reg.vol;
+  for (const id of s.ids) {
+    const c = s.defs[id];
+    if (!allHours(c)) continue;
+    const C = T.CLASS[c.cls];
+    const k = s.tickers[id];
+    const e1 = normal(rs);
+    const e2 = normal(rs);
+    const news = k.pool;
+    k.pool = 0;
+    k.lf += (weeknight ? dailyDrift(c) : 0) + c.beta * mg * T.MKT_PERM + e1 * C.gap * 0.5 * reg.vol + news * C.perm;
+    k.D = k.D * Math.pow(1 - C.kappa, 30) + c.beta * mg * (1 - T.MKT_PERM) + e2 * C.gap * 0.5 * reg.vol + news * (1 - C.perm);
+    k.M *= 0.5;
+    k.px = toPx(k.lf + k.D);
   }
 }
 
@@ -267,6 +297,9 @@ function hourEnd(s) {
     const n = Math.round(T.MARKET_TICKS * (1 + rand(rs) * 4));
     k.sq = { up: true, left: tot, n, tot, dump: 0.5 + rand(rs) * 0.3 };
     k.SI /= 2;
+    // Squeeze Shield (NV18): shorts cover at the next tick's price.
+    const p = s.positions[id];
+    if (s.nodes.NV18 && p && p.qty < 0) s.orders.push({ id: s.nextId++, sym: id, side: 'buy', type: 'market', qty: -p.qty, price: 0 });
   }
 }
 

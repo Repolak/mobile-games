@@ -5,7 +5,10 @@ import { assetValue, loanTotal } from './finance.js';
 import { optionsValue } from './options.js';
 
 /** @typedef {import('./state.js').State} State */
-/** @typedef {{qty:number, cost:number}} Position */
+/**
+ * Futures positions also keep `mark`: the price their P&L was last settled at (DESIGN §5.6).
+ * @typedef {{qty:number, cost:number, mark?:number}} Position
+ */
 
 /**
  * Apply a signed fill (+buy, -sell) to a position. Returns realized P&L in cents.
@@ -37,22 +40,51 @@ export function applyFill(p, signed, px) {
 /** @param {State} s @param {string} id */
 export const qtyOf = (s, id) => (s.positions[id] ? s.positions[id].qty : 0);
 
-/** @param {State} s */
+/** Is it a futures contract? @param {State} s @param {string} id */
+export const isFut = (s, id) => s.defs[id].cls === 'fut';
+
+/** Value of long stock and coin positions (futures excluded). @param {State} s */
 export function longMV(s) {
   let v = 0;
-  for (const id of s.ids) { const q = qtyOf(s, id); if (q > 0) v += q * s.tickers[id].px; }
+  for (const id of s.ids) { const q = qtyOf(s, id); if (q > 0 && !isFut(s, id)) v += q * s.tickers[id].px; }
   return v;
 }
 
-/** Absolute value of short positions. @param {State} s */
+/** Absolute value of short stock positions. @param {State} s */
 export function shortMV(s) {
   let v = 0;
-  for (const id of s.ids) { const q = qtyOf(s, id); if (q < 0) v -= q * s.tickers[id].px; }
+  for (const id of s.ids) { const q = qtyOf(s, id); if (q < 0 && !isFut(s, id)) v -= q * s.tickers[id].px; }
   return v;
 }
 
+/** Futures P&L since the last settlement (it sits outside cash until the close). @param {State} s */
+export function futOpen(s) {
+  let v = 0;
+  for (const id of s.ids) {
+    const p = s.positions[id];
+    if (p && p.qty && isFut(s, id)) v += p.qty * s.defs[id].mult * (s.tickers[id].px - (p.mark ?? s.tickers[id].px));
+  }
+  return v;
+}
+
+/** Face value of all futures held (absolute). @param {State} s */
+export function futNotional(s) {
+  let v = 0;
+  for (const id of s.ids) { const q = qtyOf(s, id); if (q && isFut(s, id)) v += Math.abs(q) * s.defs[id].mult * s.tickers[id].px; }
+  return v;
+}
+
+/** Stock leverage: 2×, 3× with NV11, 4× with NV16. @param {State} s */
+export const leverage = (s) => T.LEVERAGE[s.nodes.NV16 ? 2 : s.nodes.NV11 ? 1 : 0];
+
+/** Futures leverage: 10×, 15× with NV17. Futures Margin (NV15) cuts margin 20%. @param {State} s */
+export const futLeverage = (s) => (s.nodes.NV17 ? T.FUT_LEV_PRO : T.FUT_LEV) / (s.nodes.NV15 ? 0.8 : 1);
+
+/** Margin the futures tie up. @param {State} s @param {number} [notional] */
+export const futMargin = (s, notional = futNotional(s)) => Math.round(notional / futLeverage(s));
+
 /** Broker account value. @param {State} s */
-export const equity = (s) => s.cash + longMV(s) - shortMV(s) + optionsValue(s);
+export const equity = (s) => s.cash + longMV(s) - shortMV(s) + optionsValue(s) + futOpen(s);
 
 /** @param {State} s */
 export const pendingTransfers = (s) => s.transfers.reduce((a, t) => a + t.amt, 0);
@@ -63,14 +95,14 @@ export const netWorth = (s) => s.bank + equity(s) + pendingTransfers(s) - s.debt
 /** @param {State} s */
 export const gross = (s) => longMV(s) + shortMV(s);
 
-/** @param {State} s */
+/** Cash or margin free for new stock buys. @param {State} s */
 export function buyingPower(s) {
-  if (!s.marginOn) return Math.max(0, s.cash);
-  return Math.max(0, T.MARGIN_INIT * equity(s) - gross(s));
+  if (!s.marginOn) return Math.max(0, s.cash - futMargin(s));
+  return Math.max(0, leverage(s) * (equity(s) - futMargin(s)) - gross(s));
 }
 
 /** Equity needed to avoid a margin call. @param {State} s */
-export const maintenance = (s) => Math.round(T.MAINT_LONG * longMV(s) + T.MAINT_SHORT * shortMV(s));
+export const maintenance = (s) => Math.round(T.MAINT_LONG * longMV(s) + T.MAINT_SHORT * shortMV(s) + T.FUT_MAINT * futMargin(s));
 
 /**
  * Can this trade go through? Trades that shrink exposure are always allowed.
@@ -82,13 +114,22 @@ export function tradeError(s, id, signed, px) {
   const after = q + signed;
   const shrinks = Math.abs(after) <= Math.abs(q) && Math.sign(after) !== -Math.sign(q);
   if (shrinks) return null;
-  if (!s.marginOn) {
-    if (after < 0) return 'Short selling needs margin';
-    if (signed * px > s.cash) return 'Not enough cash';
+  if (isFut(s, id)) {
+    if (equity(s) < T.FUT_MIN_EQUITY) return 'Futures need $25,000 in your broker account';
+    const mult = s.defs[id].mult;
+    const n = futNotional(s) + (Math.abs(after) - Math.abs(q)) * mult * px;
+    const stocks = s.marginOn ? gross(s) / leverage(s) : longMV(s);
+    if (stocks + futMargin(s, n) > equity(s)) return 'Not enough margin for this many contracts';
     return null;
   }
+  if (!s.marginOn) {
+    if (after < 0) return 'Short selling needs margin';
+    if (signed * px > s.cash - futMargin(s)) return 'Not enough cash';
+    return null;
+  }
+  if (after < 0 && s.tickers[id].SI > T.HTB_SI && !s.nodes.NV7) return 'Hard to borrow: too many shorts already';
   const g = gross(s) - Math.abs(q) * px + Math.abs(after) * px;
-  if (g > T.MARGIN_INIT * equity(s)) return 'Not enough buying power';
+  if (g > leverage(s) * (equity(s) - futMargin(s))) return 'Not enough buying power';
   return null;
 }
 
@@ -101,5 +142,6 @@ export function avgCost(s, id) {
 /** Unrealized P&L in cents. @param {State} s @param {string} id */
 export function unrealized(s, id) {
   const p = s.positions[id];
-  return p && p.qty ? p.qty * s.tickers[id].px - p.cost : 0;
+  if (!p || !p.qty) return 0;
+  return (p.qty * s.tickers[id].px - p.cost) * (s.defs[id].cls === 'fut' ? s.defs[id].mult : 1);
 }

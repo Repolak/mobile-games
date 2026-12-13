@@ -45,9 +45,10 @@ export const T = {
     small: { sF: 0.00832, sD: 0.00832, sM: 0.00102, kappa: 0.010, rho: 0.94, gap: 0.04, bps: 20, vol: 45000, news: 0.15, earn: 0.2, perm: 0.65, si: 0.12 },
     penny: { sF: 0.00764, sD: 0.0109, sM: 0.00131, kappa: 0.006, rho: 0.95, gap: 0.07, bps: 45, vol: 300000, news: 0.16, earn: 0, perm: 0.7, si: 0.15 },
     coin: { sF: 0.00584, sD: 0.0055, sM: 0.000825, kappa: 0.004, rho: 0.95, gap: 0.05, bps: 30, vol: 20000, news: 0.15, earn: 0, perm: 0.8, si: 0.06 },
+    fut: { sF: 0.00445, sD: 0.00445, sM: 0.000445, kappa: 0.008, rho: 0.93, gap: 0.02, bps: 3, vol: 30000, news: 0, earn: 0, perm: 0.9, si: 0 },
   },
   /** Median absolute daily move targets per class (DESIGN §3.3). tools/tune_vol.mjs fits CLASS to these. */
-  CLASS_TARGET: { index: 0.025, blue: 0.045, growth: 0.07, small: 0.105, penny: 0.15, coin: 0.125 },
+  CLASS_TARGET: { index: 0.025, blue: 0.045, growth: 0.07, small: 0.105, penny: 0.15, coin: 0.125, fut: 0.045 },
   /** @type {Record<string, {vol:number, drift:number, spread:number, next:Record<string, number>}>} */
   REGIME: {
     calm: { vol: 0.8, drift: 0.00001, spread: 1, next: { normal: 0.07 } },
@@ -58,7 +59,8 @@ export const T = {
   // News
   NEWS_PER_DAY: 2.4,
   PENNY_NEWS_PER_DAY: 1.6,
-  COIN_NEWS_PER_DAY: 0.8,
+  /** All coins together (0.8 a day each). */
+  COIN_NEWS_PER_DAY: 2.4,
   MACRO_PER_DAY: 0.3,
   MACRO_SIGMA: 0.025,
   OVERNIGHT_NEWS: 1.2,
@@ -101,12 +103,33 @@ export const T = {
   // Trading
   SLIP_DEPTH: 0.1,
   SLIP_CAP: 5,
-  MARGIN_INIT: 2,
+  /** Buying power = equity × leverage: 2×, 3× (NV11), 4× (NV16). */
+  LEVERAGE: [2, 3, 4],
   MAINT_LONG: 0.25,
   MAINT_SHORT: 0.3,
   MARGIN_GRACE: 15,
   MARGIN_RATE: 0.08,
-  BORROW_RATE: 0.04,
+  /** Short borrow fee per year = BORROW_BASE + BORROW_SI × short interest (DESIGN §5.4). */
+  BORROW_BASE: 0.02,
+  BORROW_SI: 0.4,
+  /** Shorts can't be opened above this short interest without Borrow Desk (NV7). */
+  HTB_SI: 0.3,
+  // Futures (DESIGN §5.6)
+  FUT_LEV: 10,
+  FUT_LEV_PRO: 15,
+  /** Margin call when equity falls under this share of the futures margin (plus stock maintenance). */
+  FUT_MAINT: 0.75,
+  FUT_MIN_EQUITY: 2500000,
+  // Penny busts, dividends, IPOs (DESIGN §5.2, §5.7)
+  PENNY_BUST_YEAR: 0.15,
+  IPO_PER_YEAR: 6,
+  /** Trading days between the announcement and the first trade. */
+  IPO_LEAD: 10,
+  IPO_POP_MU: 0.15,
+  IPO_POP_SD: 0.25,
+  /** Allocation cap = IPO_CAP × 1.25^(reputation / 5); ×2 with CH12, ×3 with CH16. */
+  IPO_CAP: 200000,
+  IPO_MIN_REP: 10,
   MARGIN_MIN_EQUITY: 500000,
   TAX_RATE: 0.25,
   TAX_DOY: 104,

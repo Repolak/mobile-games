@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { T } from '../src/sim/tuning.js';
 import { TICKERS, TICKER_IDS } from '../src/content/tickers.js';
 import { newGame } from '../src/sim/state.js';
-import { regimeStep, openDay, marketTick, closeDay, dailyDrift, permVarDaily, HOURS_PER_DAY } from '../src/sim/market.js';
+import { regimeStep, openDay, marketTick, closeDay, offHoursStep, dailyDrift, permVarDaily, HOURS_PER_DAY } from '../src/sim/market.js';
 import { overnightNews, rollTickNews } from '../src/sim/news.js';
 import { tickTime } from '../src/sim/clock.js';
 
@@ -22,6 +22,7 @@ function runLf(seed, days) {
     for (let t = 0; t < T.MARKET_TICKS; t++) { s.tick = t; rollTickNews(s); marketTick(s); }
     s.tick = 0;
     closeDay(s);
+    offHoursStep(s, true);
   }
   return { s, lf };
 }

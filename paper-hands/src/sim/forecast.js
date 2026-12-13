@@ -12,7 +12,8 @@
  *   RNG stream, and the value line can be drawn for past candles too.
  */
 import { T } from './tuning.js';
-import { defKey } from './listings.js';
+import { defKey, allHours } from './listings.js';
+import { isTradingDay } from './clock.js';
 
 /** @typedef {import('../content/tickers.js').TickerDef} TickerDef */
 import { VOL_CURVE, HOUR_TICKS, HOURS_PER_DAY, dailyDrift, newsVar, newsPerDay, hypePush } from './market.js';
@@ -194,6 +195,8 @@ export function horizon(s, id, t0, h) {
     if (t >= T.MARKET_TICKS) { day++; seq.push(-day); t = 0; }
     seq.push(t++);
   }
+  // Coins and futures step once after each close and once per weekend day or holiday.
+  const steps = allHours(k.c) ? nightSteps(s, day) : null;
   // Known future inputs, forward in time: pending news, squeeze, hype push, earnings leak.
   const eIn = earningsIn(s, id);
   const hasE = s.defs[id].earnMult > 0 && eIn >= 0;
@@ -241,14 +244,17 @@ export function horizon(s, id, t0, h) {
   for (let j = n - 1; j >= 0; j--) {
     const st = seq[j];
     if (st < 0) {
-      const fm = Pm + (1 - Pm) * G;
-      v += k.gapM2 * fm * fm + k.gapI2 * (1 + G * G);
+      const m = steps ? steps[-st - 1] : 1;
       vJ += k.night * k.nv * (k.p + (1 - k.p) * G) ** 2;
       lam += k.night;
       mu += pushF[j] + pushD[j] * G;
       gE += eSplit[j] * (k.p + (1 - k.p) * G);
-      G *= k.a ** 30;
-      K *= 0.5;
+      for (let i = 0; i < m; i++) {
+        const fm = Pm + (1 - Pm) * G;
+        v += k.gapM2 * fm * fm + k.gapI2 * (1 + G * G);
+        G *= k.a ** 30;
+        K *= 0.5;
+      }
       continue;
     }
     const sc2 = k.vol2 * VOL_CURVE[st] ** 2;
@@ -265,6 +271,25 @@ export function horizon(s, id, t0, h) {
     G = Gn;
   }
   return { mu, v, vJ, lam, gD: G - 1, gM: K, gE };
+}
+
+/**
+ * Off-hours steps before each of the next `nights` trading days, for coins and futures.
+ * The step after today's close is still to come while today's session hasn't closed.
+ * @param {State} s @param {number} nights
+ */
+export function nightSteps(s, nights) {
+  /** @type {number[]} */
+  const out = [];
+  const open = isTradingDay(s.day) && (s.phase === 'market' || s.phase === 'morning');
+  let day = s.day;
+  for (let n = 0; n < nights; n++) {
+    let m = n === 0 ? (open ? 1 : 0) : 1;
+    day++;
+    while (!isTradingDay(day)) { m++; day++; }
+    out.push(m);
+  }
+  return out;
 }
 
 // ---------- Estimates ----------

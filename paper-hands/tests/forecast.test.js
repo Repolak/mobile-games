@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { T } from '../src/sim/tuning.js';
+import { isTradingDay } from '../src/sim/clock.js';
 import { TICKER_IDS } from '../src/content/tickers.js';
 import { newGame } from '../src/sim/state.js';
-import { regimeStep, openDay, marketTick, closeDay } from '../src/sim/market.js';
+import { regimeStep, openDay, marketTick, closeDay, offHoursStep } from '../src/sim/market.js';
 import { overnightNews, rollTickNews } from '../src/sim/news.js';
 import { estimate, forecast, fcdf, setupsFor, infoErr, quantile } from '../src/sim/forecast.js';
 
@@ -31,6 +32,10 @@ function run(seeds, days, every, ask) {
           pend = pend.filter((p) => { if (p.end !== abs) return true; p.done(s); return false; });
         }
         s.tick = 0; closeDay(s);
+        // Nights and weekends, as the real day loop runs them.
+        offHoursStep(s, true);
+        s.day++;
+        while (!isTradingDay(s.day)) { offHoursStep(s, false); s.day++; }
       }
     }
   } finally { T.PENNY_SPLIT_BELOW = split; }

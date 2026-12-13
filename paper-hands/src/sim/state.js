@@ -37,7 +37,7 @@ export const SCHEMA = 12;
  * @property {number} id
  * @property {string} sym
  * @property {'buy'|'sell'} side
- * @property {'limit'|'stop'} type
+ * @property {'limit'|'stop'|'market'} type market = fill at the next tick (Squeeze Shield covers)
  * @property {number} qty
  * @property {number} price
  */
@@ -177,6 +177,8 @@ export const SCHEMA = 12;
  * @property {Social} social
  * @property {Record<string, import('../content/tickers.js').TickerDef>} defs every ticker ever listed this run
  * @property {string[]} ids tickers trading now, sorted
+ * @property {number} [nightTrade] last evening you traded crypto or futures
+ * @property {import('./corporate.js').Ipo[]} ipos announced IPOs
  * @property {Record<string, boolean>} nodes skill tree nodes owned (DESIGN §9)
  * @property {Prog} prog XP, level, points, reputation, dreams
  * @property {Record<string, boolean>} flags one-off facts dreams look at (tenBagger, greenWeek, quitRich…)
@@ -229,6 +231,7 @@ export function newGame(seed) {
     history: [],
     defs: structuredClone(TICKERS),
     ids: [...TICKER_IDS],
+    ipos: [],
     nodes: {},
     prog: { xp: 0, xpTotal: 0, level: 0, points: 0, rep: 0, repBase: 0, repWealth: 0, dreams: {}, firsts: {}, tradeXp: 0, lessonXp: 0, wk: { pnl: 0, eq0: 0, days: 0, week: -1 }, boostUntil: -1, respecYear: 0 },
     flags: {},
@@ -240,6 +243,8 @@ export function newGame(seed) {
   };
   for (const id of TICKER_IDS) s.tickers[id] = initTicker(s.defs[id]);
   pregenHistory(s, T.HISTORY_DAYS);
+  // Meme coins start the game hyped (history cools everything down).
+  for (const id of s.ids) if (s.defs[id].h0 > 30) s.tickers[id].H = s.defs[id].h0;
   newWeek(s);
   beginDay(s);
   s.msgs = [];
@@ -276,6 +281,7 @@ const MIGRATIONS = {
   11: (/** @type {any} */ s) => {
     s.defs = structuredClone(TICKERS);
     s.ids = Object.keys(s.tickers).filter((id) => s.defs[id]).sort();
+    s.ipos = [];
   },
 };
 

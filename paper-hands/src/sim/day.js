@@ -2,11 +2,12 @@
 /** The day machine: morning → market → evening → summary → next morning. */
 import { T } from './tuning.js';
 import { dateOf, isTradingDay } from './clock.js';
-import { regimeStep, openDay, marketTick, closeDay } from './market.js';
+import { regimeStep, openDay, marketTick, closeDay, offHoursStep } from './market.js';
 import { overnightNews, rollTickNews } from './news.js';
-import { checkOrders, cancelAll, marginCheck, chargeFinancing } from './orders.js';
+import { checkOrders, cancelAll, marginCheck, chargeFinancing, settleFutures } from './orders.js';
 import { expireOptions } from './options.js';
 import { trackAlerts } from './alerts.js';
+import { payDividends, pennyLifecycle, ipoDay } from './corporate.js';
 import { equity, netWorth, pendingTransfers } from './portfolio.js';
 import { rollEvent } from './events.js';
 import { progressDay, newTradingWeek, closeTradingDay, checkDreams, updateRep } from './progression.js';
@@ -35,6 +36,9 @@ export function pregenHistory(s, days) {
     }
     s.tick = 0;
     closeDay(s);
+    // Crypto and futures: the weeknight step, plus a weekend after every fifth day.
+    offHoursStep(s, true);
+    if (i % 5 === 4) { offHoursStep(s, false); offHoursStep(s, false); }
   }
   s.news = [];
   s.scheduled = [];
@@ -62,6 +66,7 @@ export function beginDay(s) {
     stats0: statSnap(s), notes: [], xp: 0,
   };
   progressDay(s);
+  if (d.dom === 15 && d.month % 3 === 2) payDividends(s);
 
   const j = l.job;
   if (j && j.sickYear !== d.year) { j.sickYear = d.year; j.sickUsed = 0; }
@@ -104,12 +109,16 @@ export function beginDay(s) {
     if (s.prog.wk.week !== week) { newTradingWeek(s, equity(s)); s.prog.wk.week = week; }
     s.tradingDay++;
     regimeStep(s);
+    pennyLifecycle(s);
     overnightNews(s);
     openDay(s);
+    ipoDay(s);
     s.schedule = defaultSchedule(s);
     s.tick = 0;
     s.phase = 'morning';
   } else {
+    offHoursStep(s, false);
+    marginCheck(s, true);
     s.schedule = defaultSchedule(s);
     startEvening(s, true);
   }
@@ -152,6 +161,7 @@ function closeMarket(s) {
   cancelAll(s, 'at the close');
   expireOptions(s);
   closeDay(s);
+  settleFutures(s);
   chargeFinancing(s);
   afterWork(s);
   const l = s.life;
@@ -171,6 +181,9 @@ function closeMarket(s) {
     l.stress = clampS(s, l.stress - Math.min(T.GAIN_RELIEF_CAP, (T.GAIN_RELIEF * pnl) / base));
     l.mood = clamp(l.mood + Math.min(8, (60 * pnl) / base));
   }
+  // The weeknight: crypto and futures keep moving (DESIGN §2.3).
+  offHoursStep(s, true);
+  marginCheck(s, true);
   startEvening(s, false);
 }
 

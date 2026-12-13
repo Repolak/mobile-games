@@ -3,13 +3,13 @@
 
 /**
  * Volatility class. Sets the per-tick noise, mean reversion, spread and news size (see T.CLASS).
- * @typedef {'index'|'blue'|'growth'|'small'|'penny'|'coin'} VolClass
+ * @typedef {'index'|'blue'|'growth'|'small'|'penny'|'coin'|'fut'} VolClass
  */
 
 /**
  * @typedef {Object} TickerDef
  * @property {string} name
- * @property {string} sector  tech/energy/retail/pharma/finance, or penny/coin/index
+ * @property {string} sector  tech/energy/retail/pharma/finance, or penny/coin/index/commodity
  * @property {VolClass} cls
  * @property {number} px      starting price, cents
  * @property {number} beta    market factor loading
@@ -20,6 +20,8 @@
  * @property {number} unlock  trader level needed to trade it
  * @property {number} capM    market cap at the start, $ millions (sets shares outstanding)
  * @property {number} div     yearly dividend yield (paid quarterly)
+ * @property {number} mult    futures: units per contract (P&L per $1 move = mult dollars)
+ * @property {number} h0      starting hype 0-100
  */
 
 export const SECTORS = ['tech', 'energy', 'retail', 'pharma', 'finance'];
@@ -31,7 +33,7 @@ export const PENNY = 'penny';
  * @param {Partial<TickerDef>} o @returns {TickerDef}
  */
 const t = (name, sector, cls, px, o) => ({
-  name, sector, cls, px, beta: 1, gamma: 1, g: 0.08, earnMult: 1, earnOff: 0, unlock: 0, capM: 20000, div: 0, ...o,
+  name, sector, cls, px, beta: 1, gamma: 1, g: 0.08, earnMult: 1, earnOff: 0, unlock: 0, capM: 20000, div: 0, mult: 0, h0: 30, ...o,
 });
 
 /** @type {Record<string, TickerDef>} */
@@ -62,9 +64,49 @@ export const TICKERS = {
   GLOW: t('Glowbox Labs', 'penny', 'penny', 240, { beta: 1, gamma: 0, g: -0.2, earnMult: 0, unlock: 1, capM: 55 }),
   HYPR: t('Hypertrain Motors', 'penny', 'penny', 420, { beta: 1.3, gamma: 0, g: -0.2, earnMult: 0, unlock: 1, capM: 80 }),
   LUNA: t('Lunar Mining Co', 'penny', 'penny', 90, { beta: 0.9, gamma: 0, g: -0.2, earnMult: 0, unlock: 1, capM: 25 }),
-  // Crypto (level 6)
+  // Crypto (level 6): trades nights and weekends too
   BLIP: t('Blip Coin', 'coin', 'coin', 320, { beta: 0.6, gamma: 0, g: 0, earnMult: 0, unlock: 6, capM: 0 }),
+  DOGO: t('Doggo Cash', 'coin', 'coin', 45, { beta: 0.5, gamma: 0, g: 0, earnMult: 0, unlock: 6, capM: 0, h0: 70 }),
+  NIMB: t('Nimbus Token', 'coin', 'coin', 1850, { beta: 0.7, gamma: 0, g: 0, earnMult: 0, unlock: 6, capM: 0 }),
+  // Futures (level 8): leveraged, marked to market every close, move nights and weekends
+  GOLD: t('Gold Futures', 'commodity', 'fut', 205000, { beta: -0.1, gamma: 0, g: 0.03, earnMult: 0, unlock: 8, capM: 0, mult: 10 }),
+  OIL: t('Crude Oil Futures', 'commodity', 'fut', 7600, { beta: 0.4, gamma: 0, g: 0.02, earnMult: 0, unlock: 8, capM: 0, mult: 100 }),
+  WHEAT: t('Wheat Futures', 'commodity', 'fut', 610, { beta: 0.1, gamma: 0, g: 0.02, earnMult: 0, unlock: 8, capM: 0, mult: 1000 }),
 };
+
+/**
+ * New penny stocks that list when one goes bust (DESIGN §5.2). Used in order; ids stay unique.
+ * @type {[string, string][]}
+ */
+export const PENNY_POOL = [
+  ['BOLT', 'Boltbucket Energy'], ['CRUM', 'Crumbly Foods'], ['DRFT', 'Driftwood Robotics'], ['FLUX', 'Fluxcap Labs'],
+  ['GRIT', 'Gritstone Mines'], ['JOLT', 'Jolt Beverages'], ['KAZO', 'Kazoo Media'], ['MOXI', 'Moxie Motors'],
+  ['NOVL', 'Novel Ores'], ['PLUM', 'Plumline Pharma'], ['QUIK', 'Quikship Air'], ['RIZZ', 'Rizzle Apps'],
+  ['SPRK', 'Sparkplug Bio'], ['TINY', 'Tinyhouse Homes'], ['VIBE', 'Vibewave Audio'], ['WOBL', 'Wobble Toys'],
+];
+
+/**
+ * Companies that can IPO (DESIGN §5.7). Listed in order; each gets a fresh id.
+ * @type {{id:string, name:string, sector:string, cls:VolClass, px:number, g:number, capM:number}[]}
+ */
+export const IPO_POOL = [
+  { id: 'SKYW', name: 'Skyward Drones', sector: 'tech', cls: 'growth', px: 2400, g: 0.12, capM: 5200 },
+  { id: 'FRSH', name: 'Freshcrate Grocers', sector: 'retail', cls: 'small', px: 1600, g: 0.07, capM: 800 },
+  { id: 'GENE', name: 'Genewise Therapeutics', sector: 'pharma', cls: 'small', px: 1900, g: 0.1, capM: 950 },
+  { id: 'TIDE', name: 'Tidewater Power', sector: 'energy', cls: 'growth', px: 3100, g: 0.08, capM: 4100 },
+  { id: 'COIN', name: 'Coinvault Exchange', sector: 'finance', cls: 'growth', px: 4500, g: 0.1, capM: 6600 },
+  { id: 'MESH', name: 'Meshnet Systems', sector: 'tech', cls: 'small', px: 1250, g: 0.13, capM: 700 },
+  { id: 'PAWS', name: 'Pawprint Pet Care', sector: 'retail', cls: 'growth', px: 2700, g: 0.09, capM: 3900 },
+  { id: 'HALO', name: 'Halo Vision', sector: 'pharma', cls: 'growth', px: 3600, g: 0.1, capM: 5000 },
+  { id: 'RAIL', name: 'Railbird Freight', sector: 'energy', cls: 'blue', px: 5800, g: 0.06, capM: 21000 },
+  { id: 'LEDG', name: 'Ledgerline Bank', sector: 'finance', cls: 'small', px: 1450, g: 0.06, capM: 600 },
+  { id: 'QUAN', name: 'Quanta Chips', sector: 'tech', cls: 'growth', px: 5200, g: 0.13, capM: 9000 },
+  { id: 'BLOO', name: 'Bloom Botanics', sector: 'retail', cls: 'small', px: 980, g: 0.08, capM: 420 },
+  { id: 'VITA', name: 'Vitalink Health', sector: 'pharma', cls: 'blue', px: 7400, g: 0.07, capM: 26000 },
+  { id: 'WIND', name: 'Windward Turbines', sector: 'energy', cls: 'small', px: 1320, g: 0.1, capM: 650 },
+  { id: 'ORCA', name: 'Orca Insurance', sector: 'finance', cls: 'growth', px: 3900, g: 0.08, capM: 4800 },
+  { id: 'ZEST', name: 'Zest Kitchens', sector: 'retail', cls: 'growth', px: 2200, g: 0.09, capM: 3300 },
+];
 
 /** Sorted ids: always iterate in this order. */
 export const TICKER_IDS = Object.keys(TICKERS).sort();
