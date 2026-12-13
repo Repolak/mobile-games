@@ -4,7 +4,7 @@ import { T } from './tuning.js';
 import { chance, rand } from './rng.js';
 import { CAREERS, COURSES } from '../content/careers.js';
 import { dateOf } from './clock.js';
-import { skillLevel } from './progression.js';
+import { skillLevel, cpi, cpx } from './progression.js';
 import { msg, addIncome, payBill, clamp, fmtUsd, clampE, clampS } from './life.js';
 import { carOf, addLoan, loanRate } from './finance.js';
 
@@ -28,7 +28,7 @@ export const jobTitle = (s) => levelOf(s)?.title || 'Unemployed';
 /** Base pay for one full work day. @param {State} s */
 export function dayPay(s) {
   const lv = levelOf(s);
-  return lv ? Math.round((lv.pay * 12 * (s.nodes.HU1 ? 1.15 : 1)) / 252) : 0;
+  return lv ? Math.round((lv.pay * 12 * (s.nodes.HU1 ? 1.15 : 1) * cpi(s)) / 252) : 0;
 }
 
 /** Does the player meet a level's school and skill needs? @param {State} s @param {Level} lv */
@@ -52,6 +52,9 @@ export function entryLevel(s, id) {
   if (!c) return -1;
   let best = 0;
   if (c.levels[1] && meets(s, c.levels[1]) && c.levels[1].req) best = 1;
+  // Going back: your old career keeps your level for a year after you leave.
+  const p = s.life.past;
+  if (p && p.career === id && s.day - p.day <= T.REHIRE_DAYS) best = Math.max(best, p.level);
   return best;
 }
 
@@ -74,7 +77,8 @@ export function applyJob(s, id) {
   if (cur && cur.career === id) return 'You already work there';
   s.appliedDay = s.day;
   const lv = entryLevel(s, id);
-  const odds = 0.55 + (s.life.mood > 60 ? 0.1 : 0) + (lv > 0 ? 0.1 : 0) + (s.social.friends > 60 ? 0.05 : 0) + (s.nodes.HU2 ? 0.15 : 0) + (s.nodes.CH4 ? 0.1 : 0);
+  const back = s.life.past && s.life.past.career === id && lv === s.life.past.level && lv > 0;
+  const odds = back ? T.REHIRE_ODDS : 0.55 + (s.life.mood > 60 ? 0.1 : 0) + (lv > 0 ? 0.1 : 0) + (s.social.friends > 60 ? 0.05 : 0) + (s.nodes.HU2 ? 0.15 : 0) + (s.nodes.CH4 ? 0.1 : 0);
   if (!chance(s.rng.life, odds)) {
     msg(s, 'bad', `${c.name}: they went with someone else. Try again tomorrow.`);
     return null;
@@ -89,12 +93,20 @@ export function applyJob(s, id) {
 /** Boss risk for a sneaky trade right now. @param {State} s */
 export const sneakRisk = (s) => careerOf(s)?.sneak ?? 0;
 
-/** Free evening slots tonight. @param {State} s @param {boolean} weekend */
+/** Shift work (night or evening hours) uses the weeknights. @param {State} s */
+export const shiftWork = (s) => { const c = careerOf(s); return !!c && (c.hours === 'night' || c.hours === 'evening'); };
+
+/**
+ * Free slots tonight (DESIGN §11.4). Weeknights 1 (0 on shift work); the weekend screen gets
+ * 4 + saved (max 3) + Socialite (CH15) + 4 with no job + 2 on shift work.
+ * @param {State} s @param {boolean} weekend
+ */
 export function eveningSlots(s, weekend) {
-  if (weekend) return T.WEEKEND_SLOTS + (s.nodes.CH15 ? 1 : 0);
-  const c = careerOf(s);
-  if (c && s.schedule === 'work') return c.evenings;
-  return T.WEEKDAY_SLOTS;
+  if (weekend) {
+    return T.WEEKEND_BASE + Math.min(T.SAVED_MAX, s.life.saved) + (s.nodes.CH15 ? 1 : 0)
+      + (s.life.job ? 0 : T.WEEKEND_NO_JOB) + (shiftWork(s) ? T.WEEKEND_SHIFT : 0);
+  }
+  return shiftWork(s) && s.schedule === 'work' ? 0 : T.WEEKNIGHT_SLOTS;
 }
 
 /** After the session on a work day: tiredness, pay, performance, promotions. @param {State} s */
@@ -168,13 +180,14 @@ export function enroll(s, id, loan) {
   if (!c) return 'Unknown course';
   if (s.certs[id]) return 'You already have this';
   if (s.edu.course) return `Finish ${COURSES[s.edu.course].name} first`;
+  const cost = cpx(s, c.cost);
   if (loan) {
     const rate = loanRate(s, 'student');
     if (rate === null) return 'Loan denied: credit score too low';
-    addLoan(s, 'student', `Student loan: ${c.name}`, c.cost, 120, rate, null);
+    addLoan(s, 'student', `Student loan: ${c.name}`, cost, 120, rate, null);
   } else {
-    if (c.cost > s.bank) return 'Not enough in the bank. Try a student loan.';
-    payBill(s, c.cost, c.name);
+    if (cost > s.bank) return 'Not enough in the bank. Try a student loan.';
+    payBill(s, cost, c.name);
   }
   s.edu = { course: id, done: 0 };
   msg(s, 'good', `Enrolled in ${c.name}. Attend class in the evenings.`);

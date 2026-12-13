@@ -87,6 +87,7 @@ test('penny stocks swing hard and stay tradable (reverse splits)', () => {
   playDays(s, 400);
   let big = 0;
   for (const id of PENNY_IDS) {
+    if (!s.ids.includes(id)) continue; // busted and delisted (M5)
     const d = s.tickers[id].d1;
     for (const b of d) if (Math.abs(b[3] - b[0]) / b[0] > 0.15) big++;
     assert.ok(s.tickers[id].px >= 1);

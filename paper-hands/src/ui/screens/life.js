@@ -1,9 +1,9 @@
 // @ts-check
 /** Life tab: evening actions, stats, skill, job, home, food, shop, milestones. */
 import { T } from '../../sim/tuning.js';
-import { HOUSING, FOOD, UPGRADES, ACTIONS } from '../../content/life.js';
-import { lifeRating } from '../../sim/progression.js';
-import { housingOf, rentOf, needWhy, tilted } from '../../sim/life.js';
+import { HOUSING, FOOD, UPGRADES, ACTIONS, RIGS, FEEDS, LUXURY, VACATIONS } from '../../content/life.js';
+import { lifeRating, cpx } from '../../sim/progression.js';
+import { housingOf, rentOf, needWhy, tilted, isWeekend, luxPrice } from '../../sim/life.js';
 import { dateCost } from '../../sim/people.js';
 import { upcomingHtml } from '../upcoming.js';
 import { dateOf } from '../../sim/clock.js';
@@ -27,6 +27,12 @@ export function lifeScreen() {
         else if (a === 'food') ctx.dispatch({ type: 'food', id: v });
         else if (a === 'move') ctx.confirm(`Move? It costs a deposit up front.`, () => ctx.dispatch({ type: 'move', id: v }));
         else if (a === 'buy') ctx.dispatch({ type: 'upgrade', id: v });
+        else if (a === 'rig') ctx.dispatch({ type: 'gear', kind: 'rig', lv: Number(v) });
+        else if (a === 'feed') ctx.dispatch({ type: 'gear', kind: 'feed', lv: Number(v) });
+        else if (a === 'lux') ctx.dispatch({ type: 'lux', act: 'buy', id: v });
+        else if (a === 'luxsell') ctx.confirm('Sell it? Watches and clothes fetch 60–120% of what you paid.', () => ctx.dispatch({ type: 'lux', act: 'sell', id: v }));
+        else if (a === 'trip') ctx.confirm('Go on vacation? It uses the whole weekend' + (ctx.S.life.job ? ' and a sick day on Monday.' : '.'), () => ctx.dispatch({ type: 'vacation', id: v }));
+        else if (a === 'donate') ctx.confirm(`Donate ${usd(Number(v))}?`, () => ctx.dispatch({ type: 'donate', amt: Number(v) }));
         else if (a === 'repay') ctx.dispatch({ type: 'repay', amt: v === 'all' ? ctx.S.debt : Number(v) });
         else if (a === 'go') { ctx.ui.city = v; ctx.setTab('city'); }
         else if (a === 'sound') { setMuted(!isMuted()); lastKey = ''; }
@@ -46,16 +52,27 @@ export function lifeScreen() {
 
       let tonight = '';
       if (S.phase === 'evening') {
-        const acts = ACTIONS.filter((a) => !needWhy(S, a.need)).map((a) => {
-          const cost = a.id === 'date' ? dateCost(S) : a.cost || 0;
-          const off = S.slots <= 0 || !!S.pendingEvent || a.energy > l.energy || cost > S.bank;
-          const desc = a.id === 'date' ? `+Love, +mood · ${usdShort(cost)}` : a.desc;
+        const wk = isWeekend(S);
+        const acts = ACTIONS.filter((a) => !needWhy(S, a.need) && !(a.when === 'weeknight' && d.weekday > 3)).map((a) => {
+          const cost = cpx(S, a.id === 'date' ? dateCost(S) : a.cost || 0);
+          const off = S.slots <= 0 || !!S.pendingEvent || a.energy > l.energy || cost > S.bank || (a.id === 'save' && l.saved >= T.SAVED_MAX);
+          const desc = a.desc.replace(/\$(\d+)/, () => usdShort(a.id === 'gig' ? cpx(S, (a.fx.bank || 0) * (S.nodes.HU3 ? 1.5 : 1)) : cost));
           return `<button class="action" data-act="act:${a.id}" ${off ? 'disabled' : ''}>
             <b>${esc(a.name)}</b><span>${esc(desc)}</span><em>${a.energy ? `−${a.energy} energy` : 'free'}</em></button>`;
         }).join('') + `<button class="action" data-act="go:casino" ${S.slots <= 0 && S.gamble.visit !== S.day ? 'disabled' : ''}><b>Casino 🎰</b><span>Slots, roulette, blackjack</span><em>1 slot</em></button>`;
+        const trips = wk && S.slots >= T.WEEKEND_BASE ? `<h3>Vacation</h3><div class="actions">${VACATIONS.map((v) => {
+          const c = cpx(S, v.cost);
+          return `<button class="action" data-act="trip:${v.id}" ${c > S.bank || S.pendingEvent ? 'disabled' : ''}><b>${esc(v.name)}</b><span>Stress to 0, mood +30</span><em>${usdShort(c)}</em></button>`;
+        }).join('')}</div>` : '';
+        const give = wk && S.nodes.CH24 ? `<h3>Donate</h3><div class="seg">${[1, 10, 100].map((k) => cpx(S, 1000000 * k)).map((c) => `<button data-act="donate:${c}" ${c > S.bank ? 'disabled' : ''}>${usdShort(c)}</button>`).join('')}</div>` : '';
+        const title = S.slots <= 0 ? 'Time for bed'
+          : wk ? `Weekend: ${S.slots} thing${S.slots === 1 ? '' : 's'} to do`
+          : `Tonight: ${S.slots} thing${S.slots === 1 ? '' : 's'} to do`;
+        const hint = wk ? '<p class="small muted">Saturday and Sunday together.</p>'
+          : `<p class="small muted">${l.saved ? `${l.saved} saved for the weekend. ` : ''}Weeknights have 1 slot. Save it to grow the weekend.</p>`;
         tonight = `<div class="panel tonight">
-          <div class="row"><h2>${S.slots > 0 ? `Tonight: ${S.slots} thing${S.slots === 1 ? '' : 's'} left to do` : 'Time for bed'}</h2></div>
-          <div class="actions">${acts}</div></div>`;
+          <div class="row"><h2>${title}</h2></div>${hint}
+          <div class="actions">${acts}</div>${trips}${give}</div>`;
       }
 
       const stat = (/** @type {string} */ n, /** @type {number} */ v, /** @type {string} */ cls, /** @type {string} */ hint) =>
@@ -71,9 +88,9 @@ export function lifeScreen() {
 
 
       const cur = housingOf(S);
-      const homes = HOUSING.filter((h) => h.id !== cur.id).map((h) => {
-        const fee = h.rent > cur.rent ? h.rent : Math.round(h.rent / 2);
-        return `<div class="lrow"><b>${esc(h.name)}</b><span class="num">${usdShort(h.rent)}/mo</span><span class="muted small">sleep ${h.sleep}</span>
+      const homes = HOUSING.filter((h) => h.id !== cur.id || !!S.fin.home).map((h) => {
+        const fee = cpx(S, h.rent > cur.rent ? h.rent : h.rent / 2);
+        return `<div class="lrow"><b>${esc(h.name)}</b><span class="num">${usdShort(cpx(S, h.rent))}/mo</span><span class="muted small">sleep +${h.sleep}</span>
           <button class="ghost" data-act="move:${h.id}" ${fee > S.bank ? 'disabled' : ''}>Move ${usdShort(fee)}</button></div>`;
       }).join('');
       const owns = !!S.fin.home;
@@ -81,13 +98,26 @@ export function lifeScreen() {
         <p class="small muted">${owns ? 'You own this place. Buy and sell homes on the Money tab.' : `Rent is due on the 1st${S.social.partner && S.social.partner.stage !== 'dating' ? ' (your partner pays half)' : ''}. Miss it twice in a row and you're out.`}${l.missedRent ? ' <b class="down">You missed last month!</b>' : ''}</p>
         <div class="list">${homes}</div></div>`;
 
-      const food = `<div class="panel"><b>Food</b><div class="seg">${FOOD.map((f) => `<button data-act="food:${f.id}" class="${l.food === f.id ? 'on' : ''}">${esc(f.name)}<br><span class="small">${usd(f.cost)}/day</span></button>`).join('')}</div></div>`;
+      const food = `<div class="panel"><b>Food</b><div class="seg">${FOOD.map((f) => `<button data-act="food:${f.id}" class="${l.food === f.id ? 'on' : ''}">${esc(f.name)}<br><span class="small">${usd(cpx(S, f.cost))}/day</span></button>`).join('')}</div></div>`;
 
       const debt = S.debt > 0 ? `<div class="panel warnbox"><div class="row"><b>Credit card debt</b><b class="num down">${usd(S.debt)}</b></div>
         <div class="seg"><button data-act="repay:10000">Pay $100</button><button data-act="repay:50000">Pay $500</button><button data-act="repay:all">Pay all</button></div></div>` : '';
 
-      const shop = `<div class="panel"><b>Shop</b><div class="list">${UPGRADES.map((u) => `<div class="lrow"><span><b>${esc(u.name)}</b><br><span class="small muted">${esc(u.desc)}</span></span>
-        ${l.upgrades[u.id] ? '<span class="pill">Owned</span>' : `<button class="ghost" data-act="buy:${u.id}" ${u.cost > S.bank ? 'disabled' : ''}>${usdShort(u.cost)}</button>`}</div>`).join('')}</div></div>`;
+      const row = (/** @type {string} */ name, /** @type {string} */ desc, /** @type {string} */ right) =>
+        `<div class="lrow"><span><b>${esc(name)}</b><br><span class="small muted">${esc(desc)}</span></span>${right}</div>`;
+      const btn = (/** @type {string} */ act, /** @type {number} */ c) =>
+        `<button class="ghost" data-act="${act}" ${c > S.bank ? 'disabled' : ''}>${usdShort(c)}</button>`;
+      const ups = UPGRADES.map((u) => row(u.name, u.desc, l.upgrades[u.id] ? '<span class="pill">Owned</span>' : btn(`buy:${u.id}`, cpx(S, u.cost)))).join('');
+      const nextRig = RIGS.find((r) => r.lv === S.gear.monitors + 1);
+      const rig = row(`Rig: ${RIGS[S.gear.monitors].name}`, nextRig ? `Next: ${nextRig.name}, one more chart overlay` : 'All overlays fit', nextRig ? btn(`rig:${nextRig.lv}`, cpx(S, nextRig.cost)) : '<span class="pill">Max</span>');
+      const feeds = `<div class="seg">${FEEDS.map((f) => `<button data-act="feed:${f.lv}" class="${S.gear.feed === f.lv ? 'on' : ''}">${esc(f.name)}<br><span class="small">${f.week ? `${usdShort(cpx(S, f.week))}/wk` : 'free'}</span></button>`).join('')}</div>`;
+      const lux = LUXURY.map((x) => {
+        const own = l.lux.find((o) => o.id === x.id);
+        return row(x.name, own ? `Worth ~${usdShort(own.value)}` : `+${x.mood} mood at home`, own ? `<button class="ghost" data-act="luxsell:${x.id}">Sell</button>` : btn(`lux:${x.id}`, luxPrice(S, x.cost)));
+      }).join('');
+      const shop = `<div class="panel"><b>Shop</b><div class="list">${ups}${rig}</div>
+        <h3>Data feed</h3><p class="small muted">Sharper odds on every tool. Billed each Monday.</p>${feeds}
+        <h3>Luxury</h3><div class="list">${lux}</div></div>`;
 
 
       const settings = `<div class="panel row"><button data-act="sound">${isMuted() ? 'Sound: off' : 'Sound: on'}</button><button data-act="new">New game</button></div>`;

@@ -51,7 +51,7 @@ test('jobs: apply once a day; night shift frees market hours', () => {
   advanceTick(s);
   assert.equal(access(s).mode, 'yes', 'night-shift worker trades freely in the day');
   while (s.phase === 'market') advanceTick(s);
-  assert.equal(s.slots, 1, 'night shift leaves one evening slot');
+  assert.equal(s.slots, 0, 'night shift works the weeknights (DESIGN §11.4)');
 });
 
 test('school: enroll on a student loan, finish classes, get the cert', () => {
@@ -93,16 +93,16 @@ test('savings earn interest on the 1st; net worth counts them', () => {
 test('mortgage: buy, move in, no more rent; sell pays the loan off', () => {
   const s = newGame(25);
   s.fin.credit = 760;
-  s.bank = 5000000;
-  assert.ok(applyCommand(s, { type: 'home', act: 'buy', id: 'condo', loan: true }).ok);
+  s.bank = 7000000;
+  assert.ok(applyCommand(s, { type: 'home', act: 'buy', id: 'apt', loan: true }).ok);
   assert.equal(s.fin.loans.length, 1);
   const owed = loanTotal(s);
-  assert.equal(owed, 16000000 - 3200000);
-  assert.ok(applyCommand(s, { type: 'home', act: 'live', id: 'condo' }).ok);
+  assert.equal(owed, 26000000 - 5200000);
+  assert.ok(applyCommand(s, { type: 'home', act: 'live', id: 'apt' }).ok);
   assert.equal(rentOf(s), 0);
-  assert.equal(applyCommand(s, { type: 'home', act: 'sell', id: 'condo' }).ok, false, 'move out first');
+  assert.equal(applyCommand(s, { type: 'home', act: 'sell', id: 'apt' }).ok, false, 'move out first');
   assert.ok(applyCommand(s, { type: 'move', id: 'studio' }).ok);
-  assert.ok(applyCommand(s, { type: 'home', act: 'sell', id: 'condo' }).ok);
+  assert.ok(applyCommand(s, { type: 'home', act: 'sell', id: 'apt' }).ok);
   assert.equal(s.fin.loans.length, 0);
   assert.ok(allInt(s));
 });

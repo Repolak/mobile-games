@@ -27,6 +27,8 @@ export const node = (s, id) => !!s.nodes[id];
 
 /** Price level for CPI-scaled thresholds (inflation arrives with the world model). @param {State} s */
 export const cpi = (s) => /** @type {any} */ (s).world?.cpi || 1;
+/** A year-1 price in cents, inflated to today. @param {import('./state.js').State} s @param {number} cents */
+export const cpx = (s, cents) => Math.round(cents * cpi(s));
 
 /** What each level gate opens (DESIGN §5.1). */
 export const UNLOCKS = [

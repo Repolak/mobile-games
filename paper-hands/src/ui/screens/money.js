@@ -1,9 +1,12 @@
 // @ts-check
 /** Money tab: bank, savings, credit, loans, car, homes, businesses. */
 import { T } from '../../sim/tuning.js';
-import { CARS, PROPERTIES, BUSINESSES, BIZ_MAX_LEVEL } from '../../content/assets.js';
+import { CARS, PROPERTIES, BUSINESSES, BIZ_MAX_LEVEL, carName } from '../../content/assets.js';
+import { cpx } from '../../sim/progression.js';
+import { FEEDS } from '../../content/life.js';
 import {
   creditBand, loanRate, personalLimit, loanTotal, carOf, propDef, bizDef, bizProfit, bizUpCost, payment, assetValue,
+  carPrice, homePrice, bizPrice, homeUpkeep,
 } from '../../sim/finance.js';
 import { rentOf, foodOf } from '../../sim/life.js';
 import { levelOf } from '../../sim/career.js';
@@ -70,19 +73,20 @@ function monthlyFlow(S) {
   const lv = levelOf(S);
   /** @type {[string, number][]} */
   const rows = [];
-  if (lv) rows.push(['Salary', lv.pay]);
+  if (lv) rows.push(['Salary', cpx(S, lv.pay)]);
   if (S.social.partner?.stage === 'married') rows.push(['Partner', T.PARTNER_INCOME]);
-  for (const h of S.fin.homes) { const p = propDef(h.id); if (p && h.rented) rows.push([`Rent from ${p.name.toLowerCase()}`, p.rent]); }
-  for (const b of S.fin.biz) { const d = bizDef(b.id); if (d) rows.push([d.name, bizProfit(b)]); }
+  for (const h of S.fin.homes) { const p = propDef(h.id); if (p && h.rented) rows.push([`Rent from ${p.name.toLowerCase()}`, Math.round(p.rent * Math.sqrt(S.fin.hpi))]); }
+  for (const b of S.fin.biz) { const d = bizDef(b.id); if (d) rows.push([d.name, bizProfit(S, b)]); }
   if (S.fin.savings) rows.push(['Savings interest', Math.round((S.fin.savings * T.SAVINGS_RATE) / 12)]);
   const rent = rentOf(S);
   if (rent) rows.push(['Rent', -rent]);
-  rows.push(['Food', -30 * foodOf(S).cost]);
-  rows.push(['Phone and utilities', -T.UTILITIES]);
+  rows.push(['Food', -30 * cpx(S, foodOf(S).cost)]);
+  rows.push(['Phone and utilities', -cpx(S, T.UTILITIES)]);
+  if (S.gear.feed) rows.push(['Data feed', -Math.round(cpx(S, FEEDS[S.gear.feed].week) * 52 / 12)]);
   for (const l of S.fin.loans) rows.push([l.label, -l.pay]);
   const c = carOf(S);
-  if (c) rows.push(['Car costs', -c.upkeep]);
-  for (const h of S.fin.homes) { const p = propDef(h.id); if (p) rows.push([`${p.name} upkeep`, -p.upkeep]); }
+  if (c) rows.push(['Car costs', -cpx(S, c.upkeep)]);
+  for (const h of S.fin.homes) { const p = propDef(h.id); if (p) rows.push([`${p.name} upkeep`, -homeUpkeep(h)]); }
   const total = rows.reduce((a, r) => a + r[1], 0);
   return `<div class="panel"><b>Typical month</b>${rows.map(([n, v]) => `<div class="row small"><span>${esc(n)}</span><span class="num ${dir(v)}">${signed(v)}</span></div>`).join('')}
     <div class="row"><b>Total</b><b class="num ${dir(total)}">${signed(total)}</b></div></div>`;
@@ -126,13 +130,14 @@ function car(S) {
   const c = carOf(S);
   const f = S.fin;
   const rate = loanRate(S, 'auto');
-  const mine = c && f.car ? `<div class="panel"><div class="row"><b>${esc(c.name)}</b><span class="num">worth ${usd(f.car.value)}</span></div>
-    <p class="small muted">${usd(c.upkeep)}/mo insurance and gas · −${c.energy} tiredness after work · ${Math.round(c.breakdown * 100)}% monthly breakdown risk</p>
+  const era = S.world.era;
+  const mine = c && f.car ? `<div class="panel"><div class="row"><b>${esc(carName(c.name, era))}</b><span class="num">worth ${usd(f.car.value)}</span></div>
+    <p class="small muted">${usd(cpx(S, c.upkeep))}/mo insurance and gas · −${c.energy} tiredness after work · ${Math.round(c.breakdown * 100)}% monthly breakdown risk</p>
     <button class="wide ghost" data-act="carsell">Sell car</button></div>` : '<p class="small muted">A car makes work less tiring, lifts your mood and helps you meet people. Without one you take the bus.</p>';
-  const list = CARS.map((x) => `<div class="jobcard"><div class="row"><b>${esc(x.name)}</b><span class="num">${usdShort(x.price)}</span></div>
-    <p class="small muted">${usdShort(x.upkeep)}/mo · −${x.energy} tiredness · +${x.mood} mood${x.breakdown > 0.08 ? ' · breaks down a lot' : ''}</p>
-    ${f.car ? '' : `<div class="seg two"><button data-act="carbuy:${x.id}:cash" ${x.price > S.bank ? 'disabled' : ''}>Pay cash</button>
-      <button data-act="carbuy:${x.id}:loan" ${rate === null || x.price * 0.1 > S.bank ? 'disabled' : ''}>Loan${rate === null ? ' (denied)' : ` ${usdShort(payment(Math.round(x.price * 0.9), rate, 60))}/mo`}</button></div>`}</div>`).join('');
+  const list = CARS.map((x) => ({ x, price: carPrice(S, x.price) })).map(({ x, price }) => `<div class="jobcard"><div class="row"><b>${esc(carName(x.name, era))}</b><span class="num">${usdShort(price)}</span></div>
+    <p class="small muted">${usdShort(cpx(S, x.upkeep))}/mo · −${x.energy} tiredness · +${x.mood} mood${x.breakdown > 0.08 ? ' · breaks down a lot' : ''}</p>
+    ${f.car ? '' : `<div class="seg two"><button data-act="carbuy:${x.id}:cash" ${price > S.bank ? 'disabled' : ''}>Pay cash</button>
+      <button data-act="carbuy:${x.id}:loan" ${rate === null || price * 0.1 > S.bank ? 'disabled' : ''}>Loan${rate === null ? ' (denied)' : ` ${usdShort(payment(Math.round(price * 0.9), rate, 60))}/mo`}</button></div>`}</div>`).join('');
   return mine + `<div class="list">${list}</div>`;
 }
 
@@ -146,15 +151,15 @@ function homes(S) {
     const loan = f.loans.find((l) => l.asset === `home:${h.id}`);
     const living = f.home === h.id;
     return `<div class="panel"><div class="row"><b>${esc(p.name)}</b><span class="num">worth ${usd(h.value)}</span></div>
-      <p class="small muted">${loan ? `Mortgage ${usd(loan.bal)} · ` : 'Paid off · '}upkeep ${usdShort(p.upkeep)}/mo · ${living ? 'You live here' : h.rented ? `Rented out for ~${usdShort(p.rent)}/mo` : 'Empty'}</p>
+      <p class="small muted">${loan ? `Mortgage ${usd(loan.bal)} · ` : 'Paid off · '}upkeep ${usdShort(homeUpkeep(h))}/mo · ${living ? 'You live here' : h.rented ? `Rented out for ~${usdShort(p.rent)}/mo` : 'Empty'}</p>
       <div class="seg">${living ? '' : `<button data-act="hlive:${h.id}">Move in</button><button data-act="hrent:${h.id}:${h.rented ? 'off' : 'on'}">${h.rented ? 'Stop renting' : 'Rent out'}</button>`}
         <button data-act="hsell:${h.id}" ${living ? 'disabled' : ''}>Sell</button></div></div>`;
   }).join('');
   const market = PROPERTIES.filter((p) => !f.homes.some((h) => h.id === p.id)).map((p) => {
-    const price = Math.round(p.price * f.hpi);
+    const price = homePrice(S, p.price);
     const down = Math.round(price * 0.23);
     return `<div class="jobcard"><div class="row"><b>${esc(p.name)}</b><span class="num">${usdShort(price)}</span></div>
-      <p class="small muted">Rents for ~${usdShort(p.rent)}/mo · upkeep ${usdShort(p.upkeep)}/mo · sleep ${p.sleep}</p>
+      <p class="small muted">Rents for ~${usdShort(Math.round(p.rent * Math.sqrt(f.hpi)))}/mo · upkeep ${usdShort(homeUpkeep({ value: price }))}/mo · sleep +${p.sleep}</p>
       <div class="seg two"><button data-act="hbuy:${p.id}:cash" ${price * 1.03 > S.bank ? 'disabled' : ''}>Pay cash</button>
         <button data-act="hbuy:${p.id}:loan" ${rate === null || down > S.bank ? 'disabled' : ''}>Mortgage${rate === null ? ' (need 620)' : ` ${usdShort(down)} down`}</button></div></div>`;
   }).join('');
@@ -168,15 +173,15 @@ function biz(S) {
   const owned = f.biz.map((x) => {
     const d = bizDef(x.id);
     if (!d) return '';
-    const up = x.level < BIZ_MAX_LEVEL ? bizUpCost(x) : 0;
-    return `<div class="panel"><div class="row"><b>${esc(d.name)} · level ${x.level}</b><span class="num">~${usdShort(bizProfit(x))}/mo</span></div>
+    const up = x.level < BIZ_MAX_LEVEL ? bizUpCost(S, x) : 0;
+    return `<div class="panel"><div class="row"><b>${esc(d.name)} · level ${x.level}</b><span class="num">~${usdShort(bizProfit(S, x))}/mo</span></div>
       <p class="small muted">Last month ${x.last ? signed(x.last) : '—'} · invested ${usdShort(x.invested)}</p>
       <div class="seg two">${up ? `<button data-act="bup:${x.id}" ${up > S.bank ? 'disabled' : ''}>Expand ${usdShort(up)}</button>` : '<button disabled>Max level</button>'}
         <button data-act="bsell:${x.id}">Sell ${usdShort(Math.round(x.invested * T.BIZ_RESALE))}</button></div></div>`;
   }).join('');
-  const shop = BUSINESSES.filter((b) => !f.biz.some((x) => x.id === b.id)).map((b) => `<div class="jobcard"><div class="row"><b>${esc(b.name)}</b><span class="num">${usdShort(b.price)}</span></div>
-    <p class="small muted">About ${usdShort(b.profit)}/mo profit${b.sd > 0.5 ? ', some months lose money' : ''}. Pays on the 1st.</p>
-    <button class="ghost" data-act="bbuy:${b.id}" ${b.price > S.bank ? 'disabled' : ''}>Buy</button></div>`).join('');
+  const shop = BUSINESSES.filter((b) => !f.biz.some((x) => x.id === b.id)).map((b) => ({ b, price: bizPrice(S, b.price) })).map(({ b, price }) => `<div class="jobcard"><div class="row"><b>${esc(b.name)}</b><span class="num">${usdShort(price)}</span></div>
+    <p class="small muted">About ${usdShort(cpx(S, b.profit))}/mo profit${b.sd > 0.5 ? ', some months lose money' : ''}. Pays on the 1st.</p>
+    <button class="ghost" data-act="bbuy:${b.id}" ${price > S.bank ? 'disabled' : ''}>Buy</button></div>`).join('');
   return `<p class="small muted">Businesses pay you every month, job or no job. Sell any time for ${Math.round(T.BIZ_RESALE * 100)}% of what you put in.</p>
     ${owned}<h3>For sale</h3><div class="list">${shop}</div>`;
 }

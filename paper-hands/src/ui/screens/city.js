@@ -4,6 +4,7 @@ import { T } from '../../sim/tuning.js';
 import { CAREERS, CAREER_IDS, COURSES, HOURS_TEXT } from '../../content/careers.js';
 import { TEAMS, TRAITS } from '../../content/social.js';
 import { careerOf, levelOf, jobTitle, dayPay, entryLevel, needsText, meets } from '../../sim/career.js';
+import { cpx } from '../../sim/progression.js';
 import { loanRate } from '../../sim/finance.js';
 import { handTotal, cardName } from '../../sim/gamble.js';
 import { dateCost } from '../../sim/people.js';
@@ -37,7 +38,7 @@ export function cityScreen() {
           else D({ type: 'apply', career: v });
         }
         else if (a === 'quit') ctx.confirm('Quit your job? No more paychecks. You can trade all day.', () => D({ type: 'quit' }));
-        else if (a === 'enroll') ctx.confirm(`Enroll in ${COURSES[v].name}${w === 'loan' ? ' with a student loan' : ` for ${usd(COURSES[v].cost)}`}?`, () => D({ type: 'enroll', course: v, loan: w === 'loan' }));
+        else if (a === 'enroll') ctx.confirm(`Enroll in ${COURSES[v].name}${w === 'loan' ? ' with a student loan' : ` for ${usd(cpx(ctx.S, COURSES[v].cost))}`}?`, () => D({ type: 'enroll', course: v, loan: w === 'loan' }));
         else if (a === 'bet') { ui.bet = Number(v); ctx.saveUi(); }
         else if (a === 'slots') D({ type: 'casino', game: 'slots', bet: ui.bet });
         else if (a === 'roul') D({ type: 'casino', game: 'roulette', bet: ui.bet, pick: v });
@@ -77,11 +78,11 @@ function jobs(S) {
   if (j && c && lv) {
     const next = c.levels[j.level + 1];
     const promo = next
-      ? `<p class="small">Next: <b>${esc(next.title)}</b> (${usdShort(next.pay)}/mo)${meets(S, next) ? '' : ` · needs <b class="amber">${esc(needsText(S, next))}</b>`}</p>
+      ? `<p class="small">Next: <b>${esc(next.title)}</b> (${usdShort(cpx(S, next.pay))}/mo)${meets(S, next) ? '' : ` · needs <b class="amber">${esc(needsText(S, next))}</b>`}</p>
          ${bar(Math.min(100, j.perf), 'xp')}
          <p class="small muted">Performance ${Math.round(j.perf)}/${T.PROMO_PERF} · ${j.days}/${T.PROMO_DAYS} days at this level. Work late, keep energy and mood up, don't get caught trading.</p>`
       : '<p class="small up">Top of the ladder!</p>';
-    cur = `<div class="panel"><div class="row"><b>${esc(lv.title)}</b><span class="num">${usdShort(lv.pay)}/mo</span></div>
+    cur = `<div class="panel"><div class="row"><b>${esc(lv.title)}</b><span class="num">${usdShort(cpx(S, lv.pay))}/mo</span></div>
       <p class="small muted">${esc(c.name)} · ${esc(HOURS_TEXT[c.hours])}${c.commission ? ' Commission on paydays.' : ''}${c.tips ? ' Tips every shift.' : ''}</p>
       ${promo}
       <div class="row small"><span>Warnings ${j.warnings} of ${T.WARN_LIMIT - 1}</span><span>Paycheck owed ${usd(j.accrued)}</span></div>
@@ -94,9 +95,9 @@ function jobs(S) {
     const k = CAREERS[id];
     const e = entryLevel(S, id);
     const top = k.levels[k.levels.length - 1];
-    return `<div class="jobcard"><div class="row"><b>${esc(k.name)}</b><span class="num">${usdShort(k.levels[e].pay)}/mo</span></div>
+    return `<div class="jobcard"><div class="row"><b>${esc(k.name)}</b><span class="num">${usdShort(cpx(S, k.levels[e].pay))}/mo</span></div>
       <p class="small">${esc(k.blurb)}</p>
-      <p class="small muted">Start as ${esc(k.levels[e].title)} · top job ${esc(top.title)} ${usdShort(top.pay)}/mo</p>
+      <p class="small muted">Start as ${esc(k.levels[e].title)} · top job ${esc(top.title)} ${usdShort(cpx(S, top.pay))}/mo</p>
       <button class="ghost" data-act="apply:${id}" ${applied || S.phase === 'market' ? 'disabled' : ''}>Apply</button></div>`;
   }).join('');
   return cur + `<h3>Job board ${applied ? '<span class="pill">Applied today</span>' : ''}</h3><div class="list">${board}</div>`;
@@ -114,9 +115,9 @@ function school(S) {
   const rate = loanRate(S, 'student');
   const list = Object.entries(COURSES).map(([id, c]) => {
     const done = !!S.certs[id];
-    return `<div class="jobcard"><div class="row"><b>${esc(c.name)}</b><span class="num">${usdShort(c.cost)}</span></div>
+    return `<div class="jobcard"><div class="row"><b>${esc(c.name)}</b><span class="num">${usdShort(cpx(S, c.cost))}</span></div>
       <p class="small">${esc(c.blurb)} ${c.sessions} classes.</p>
-      ${done ? '<span class="pill up">Done ✓</span>' : `<div class="seg two"><button data-act="enroll:${id}:cash" ${e.course || c.cost > S.bank ? 'disabled' : ''}>Pay cash</button>
+      ${done ? '<span class="pill up">Done ✓</span>' : `<div class="seg two"><button data-act="enroll:${id}:cash" ${e.course || cpx(S, c.cost) > S.bank ? 'disabled' : ''}>Pay cash</button>
         <button data-act="enroll:${id}:loan" ${e.course || rate === null ? 'disabled' : ''}>Loan ${rate === null ? '(denied)' : `${(rate * 100).toFixed(1)}%`}</button></div>`}</div>`;
   }).join('');
   return cur + `<div class="list">${list}</div>`;

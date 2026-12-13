@@ -14,8 +14,9 @@ import { rollEvent } from './events.js';
 import { progressDay, newTradingWeek, closeTradingDay, checkDreams, updateRep } from './progression.js';
 import {
   clamp, msg, payBill, rentOf, housingOf, foodOf, defaultSchedule, warn, fmtUsd,
-  clampE, clampS, sMax, sickDays, thrift,
+  clampE, clampS, sMax, sickDays, thrift, sharing, luxMood, luxMonth, feedWeek,
 } from './life.js';
+import { cpx } from './progression.js';
 import { afterWork, payday, eveningSlots } from './career.js';
 import { monthly, creditAdd } from './finance.js';
 import { playWeek, habitDecay } from './gamble.js';
@@ -71,6 +72,9 @@ export function beginDay(s) {
 
   const j = l.job;
   if (j && j.sickYear !== d.year) { j.sickYear = d.year; j.sickUsed = 0; }
+  if (d.weekday === 0) feedWeek(s);
+  // Past 50, health slips 2 points a year.
+  if (d.doy === 0 && d.year > 1 && T.START_AGE + d.year - 1 > 50) l.health = clamp(l.health - 2);
   if (j && d.weekday === 5 && Math.floor(s.day / 7) % 2 === 1) payday(s);
   if (d.weekday === 5) playWeek(s);
 
@@ -89,8 +93,9 @@ export function beginDay(s) {
       s.today.notes.push('Missed rent');
       if (l.missedRent >= T.EVICT_MISSES) { endRun(s, 'evicted'); return; }
     }
-    payBill(s, Math.round(T.UTILITIES * thrift(s)), 'Phone and utilities');
+    payBill(s, Math.round(cpx(s, T.UTILITIES) * thrift(s)), 'Phone and utilities');
     monthly(s);
+    luxMonth(s);
     monthlyPartner(s);
     if (s.debt > 0) {
       const interest = Math.round(s.debt * T.DEBT_RATE);
@@ -118,6 +123,7 @@ export function beginDay(s) {
     openDay(s);
     ipoDay(s);
     s.schedule = defaultSchedule(s);
+    s.life.vacation = false;
     s.tick = 0;
     s.phase = 'morning';
   } else {
@@ -133,6 +139,7 @@ function startEvening(s, weekend) {
   s.phase = 'evening';
   const sick = s.life.hospital > 0;
   s.slots = sick ? 0 : eveningSlots(s, weekend);
+  if (weekend) s.life.saved = 0;
   if (sick) s.pendingEvent = null;
   else rollEvent(s, weekend);
 }
@@ -201,13 +208,13 @@ export function sleep(s) {
   const l = s.life;
   const h = housingOf(s);
   const f = foodOf(s);
-  payBill(s, Math.round(f.cost * thrift(s)), 'Food');
+  payBill(s, Math.round(cpx(s, f.cost) * thrift(s)), 'Food');
 
   if (l.stress >= sMax(s)) {
     l.hospital = T.HOSPITAL_DAYS;
     l.stress = T.BURNOUT_RESET;
     l.burnouts.push(s.day);
-    payBill(s, T.HOSPITAL_BILL, 'Hospital');
+    payBill(s, cpx(s, T.HOSPITAL_BILL), 'Hospital');
     msg(s, 'bad', `Burnout! ${T.HOSPITAL_DAYS} days in hospital.`);
     s.today.notes.push('Burned out');
     const recent = l.burnouts.filter((d) => d > s.day - 365);
@@ -215,12 +222,13 @@ export function sleep(s) {
   }
 
   l.health = clamp(l.health + f.health - (l.energy < 10 ? 1 : 0));
-  const rest = (h.sleep + f.energy) * (l.health < 30 ? 0.5 : 1);
-  l.energy = clampE(s, l.energy + rest);
-  l.stress = clampS(s, l.stress - h.calm - Math.max(0, (l.stress - T.STRESS_FLOOR) * T.STRESS_DECAY));
+  // Sleep (DESIGN §11.1): energy back to 55 + home bonus + partner 5 − stress/5 (+ food); half the gain when sick.
+  const target = T.SLEEP_BASE + h.sleep + (sharing(s) ? T.SLEEP_PARTNER : 0) - l.stress / 5 + f.energy;
+  if (target > l.energy) l.energy = clampE(s, l.energy + (target - l.energy) * (l.health < T.SICK_HEALTH ? 0.5 : 1));
+  l.stress = clampS(s, l.stress - T.SLEEP_CALM + h.stress - Math.max(0, (l.stress - T.STRESS_FLOOR) * T.STRESS_DECAY));
   if (s.debt > 0) l.stress = clampS(s, l.stress + 3);
   if (l.mood < 20) l.stress = clampS(s, l.stress + 3);
-  l.mood = clamp(l.mood + (h.mood + (s.nodes.CH5 ? 5 : 0) - l.mood) * T.MOOD_DRIFT - (l.stress > 70 ? 3 : 0));
+  l.mood = clamp(l.mood + (Math.min(100, h.mood + luxMood(s)) + (s.nodes.CH5 ? 5 : 0) - l.mood) * T.MOOD_DRIFT - (l.stress > 70 ? 3 : 0));
   if (l.hospital > 0 && !s.today.notes.includes('Burned out')) l.hospital--;
   nightly(s);
   habitDecay(s);
@@ -246,5 +254,12 @@ export function nextDay(s) {
   if (s.phase !== 'summary') return 'Not yet';
   s.day++;
   beginDay(s);
+  // Saturday and Sunday resolve together (DESIGN §11.4): Sunday runs its bills and night on its own.
+  if (dateOf(s.day).weekday === 6 && s.phase === 'evening') {
+    s.slots = 0;
+    s.pendingEvent = null;
+    sleep(s);
+    if (s.phase === 'summary') { s.day++; beginDay(s); }
+  }
   return null;
 }

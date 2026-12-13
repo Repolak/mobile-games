@@ -1151,3 +1151,10 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M5: when the IPO pool runs out, companies get generated names (`NAME_PARTS`) and tickers; same for pennies | §7.1 |
 | 2026-12-13 | M5: delisted stocks settle their options at the delisting price | Options must not outlive the stock |
 | 2026-12-13 | M5: big moments (crash, flash crash, era, level up, dream) show a full-screen card; `{type:'seen'}` clears it | §6.1 card; also shows M3 moments |
+| 2026-12-13 | M6: saves go to schema 14 (new home tiers, `saved`, `lux`, `past`, `vacation`, `given`); old condo/townhouse/villa map to apartment/loft/penthouse | Life rework |
+| 2026-12-13 | M6: every year-1 price (rent, food, bills, cars, courses, actions, gear, luxury, trips, hospital) and pay is × CPI through `cpx()`; homes follow the housing index instead | One price path (§11.6) |
+| 2026-12-13 | M6: Sunday resolves inside Saturday's night: its bills and sleep run on their own, no second screen | §11.4 "Saturday and Sunday resolve together" |
+| 2026-12-13 | M6: sleep raises energy toward its target (never lowers it); nightly calm 6 minus the home's stress per day | Keeps v1's stress balance with v2's home table |
+| 2026-12-13 | M6: rehire only after quitting or a layoff (not after being fired), 80% odds at your old level within 365 days | §11.3 going back |
+| 2026-12-13 | M6: health under 30 makes work days sick days automatically and cuts max energy by 20 | §11.1 |
+| 2026-12-13 | M6: day pay stays yearly / 252 (trading days) | Never nerf jobs |

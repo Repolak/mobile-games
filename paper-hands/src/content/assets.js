@@ -3,17 +3,27 @@
 
 /** energy = less tired from work; mood = daily mood boost target; breakdown = monthly chance of a repair bill */
 export const CARS = [
-  { id: 'beater', name: 'Old hatchback', price: 350000, upkeep: 9000, energy: 4, mood: 2, breakdown: 0.12 },
-  { id: 'sedan', name: 'Reliable sedan', price: 2200000, upkeep: 16000, energy: 7, mood: 5, breakdown: 0.03 },
-  { id: 'suv', name: 'Big SUV', price: 4500000, upkeep: 26000, energy: 8, mood: 8, breakdown: 0.03 },
+  { id: 'beater', name: 'Beater', price: 350000, upkeep: 9000, energy: 4, mood: 2, breakdown: 0.12 },
+  { id: 'sedan', name: 'Sedan', price: 2200000, upkeep: 16000, energy: 7, mood: 5, breakdown: 0.03 },
+  { id: 'suv', name: 'SUV', price: 4500000, upkeep: 26000, energy: 8, mood: 8, breakdown: 0.03 },
   { id: 'sports', name: 'Sports car', price: 9500000, upkeep: 52000, energy: 6, mood: 16, breakdown: 0.05 },
+  { id: 'super', name: 'Supercar', price: 35000000, upkeep: 250000, energy: 6, mood: 24, breakdown: 0.04 },
+  { id: 'hyper', name: 'Hypercar', price: 250000000, upkeep: 1500000, energy: 6, mood: 32, breakdown: 0.03 },
 ];
 
-/** rent = what tenants pay you if you rent it out; sleep/calm/mood = like housing when you live there */
+/** Car names by era (DESIGN §11.6): Y21+ electric, Y31+ flying. @param {string} name @param {number} era */
+export const carName = (name, era) => (era >= 3 ? `Sky-${name.toLowerCase()}` : era >= 2 ? `Electric ${name.toLowerCase()}` : name);
+
+/**
+ * Homes to buy (DESIGN §11.7), tiers 2–6. rent = what tenants pay you a month; sleep/stress/mood
+ * like rentals when you live there. Upkeep is 1% of value a year.
+ */
 export const PROPERTIES = [
-  { id: 'condo', name: 'Small condo', price: 16000000, rent: 130000, upkeep: 40000, sleep: 72, calm: 7, mood: 62 },
-  { id: 'townhouse', name: 'Townhouse', price: 32000000, rent: 230000, upkeep: 70000, sleep: 82, calm: 9, mood: 76 },
-  { id: 'villa', name: 'Villa with a pool', price: 90000000, rent: 560000, upkeep: 170000, sleep: 92, calm: 13, mood: 90 },
+  { id: 'apt', tier: 2, name: 'Apartment', price: 26000000, rent: 210000, sleep: 18, stress: 0, mood: 62 },
+  { id: 'loft', tier: 3, name: 'Loft', price: 62000000, rent: 420000, sleep: 24, stress: -1, mood: 74 },
+  { id: 'pent', tier: 4, name: 'Penthouse', price: 240000000, rent: 1400000, sleep: 30, stress: -2, mood: 86 },
+  { id: 'mansion', tier: 5, name: 'Mansion', price: 800000000, rent: 3200000, sleep: 33, stress: -3, mood: 93 },
+  { id: 'estate', tier: 6, name: 'Estate', price: 4000000000, rent: 16000000, sleep: 35, stress: -4, mood: 98 },
 ];
 
 /** profit = average monthly profit at level 1; sd = how wild months are */

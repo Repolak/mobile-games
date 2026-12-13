@@ -4,8 +4,8 @@ import { T } from './tuning.js';
 import { HOUSING, FOOD, UPGRADES } from '../content/life.js';
 import { execute, bracketLegs } from './orders.js';
 import { equity, maintenance, shortMV, netWorth, futMargin } from './portfolio.js';
-import { skillLevel, buyNode, respec, cpi } from './progression.js';
-import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd } from './life.js';
+import { skillLevel, buyNode, respec, cpi, cpx } from './progression.js';
+import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd, vacation, luxury, gear, donate } from './life.js';
 import { chooseEvent } from './events.js';
 import { openMarket, sleep, nextDay } from './day.js';
 import { careerOf, applyJob, enroll } from './career.js';
@@ -43,7 +43,8 @@ import { allIn, hedge } from './plays.js';
  *  | {type:'opt', act:'spread', sym:string, kind:'call'|'put', strike:number, sell:number, exp:number, qty:number}
  *  | {type:'opt', act:'sell', id:number, qty:number}
  *  | {type:'node', id:string} | {type:'respec'}
- *  | {type:'seen'} | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
+ *  | {type:'seen'} | {type:'gear', kind:'rig'|'feed', lv:number} | {type:'lux', act:'buy'|'sell', id:string}
+ *  | {type:'vacation', id:string} | {type:'donate', amt:number} | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
  */
 
 /** @param {unknown} n */
@@ -150,6 +151,10 @@ function run(s, c) {
     case 'sleep': return sleep(s);
     case 'nextDay': return nextDay(s);
     case 'seen': s.moments.shift(); return null;
+    case 'gear': return gear(s, c.kind, c.lv);
+    case 'lux': return luxury(s, c.act, c.id);
+    case 'vacation': return vacation(s, c.id);
+    case 'donate': return donate(s, c.amt);
 
     case 'food': {
       if (!FOOD.some((f) => f.id === c.id)) return 'Unknown food';
@@ -161,7 +166,7 @@ function run(s, c) {
       if (!h) return 'Unknown home';
       if (h.id === l.housing && !s.fin.home) return 'You already live here';
       const up = h.rent > housingOf(s).rent;
-      const fee = up ? h.rent : Math.round(h.rent / 2);
+      const fee = cpx(s, up ? h.rent : h.rent / 2);
       if (fee > s.bank) return `Moving costs ${fmtUsd(fee)} (deposit). Not enough in the bank.`;
       payBill(s, fee, `Moving to ${h.name}`);
       l.housing = h.id;
@@ -174,8 +179,9 @@ function run(s, c) {
       const u = UPGRADES.find((x) => x.id === c.id);
       if (!u) return 'Unknown item';
       if (l.upgrades[u.id]) return 'Already owned';
-      if (u.cost > s.bank) return 'Not enough in the bank';
-      payBill(s, u.cost, u.name);
+      const cost = cpx(s, u.cost);
+      if (cost > s.bank) return 'Not enough in the bank';
+      payBill(s, cost, u.name);
       l.upgrades[u.id] = true;
       msg(s, 'good', `Bought: ${u.name}`);
       return null;
@@ -191,6 +197,7 @@ function run(s, c) {
     case 'quit': {
       if (!l.job) return 'No job to quit';
       addIncome(s, l.job.accrued, 'Final paycheck');
+      l.past = { career: l.job.career, level: l.job.level, day: s.day };
       l.job = null;
       l.quit = true;
       if (netWorth(s) >= T.QUIT_RICH * cpi(s)) s.flags.quitRich = true;

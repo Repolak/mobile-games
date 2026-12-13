@@ -173,7 +173,7 @@ export function marketScreen() {
       const key = `${ctx.rev}|${S.day}|${S.tick}|${S.phase}|${sym}|${ctx.ui.tf}|${crossX}|${Math.round(disp)}|${JSON.stringify(ctx.ui.ov)}`;
       if (key === lastKey) return;
       lastKey = key;
-      const mon = !!S.life.upgrades.monitor;
+      const mon = S.gear.monitors >= 1;
       setHtml(chips, watchIds(ctx).map((id) => {
         const ch = dayChange(S, id);
         const k = S.tickers[id];

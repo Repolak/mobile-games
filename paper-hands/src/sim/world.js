@@ -226,6 +226,7 @@ function crashStart(s, cr) {
   s.moments.push({ kind: 'crash', id: cr.theme });
   const j = s.life.job;
   if (j && ['office', 'tech', 'sales', 'finance'].includes(j.career) && rand(rs) < T.CRISIS_LAYOFF) {
+    s.life.past = { career: j.career, level: j.level, day: s.day };
     s.life.job = null;
     if (s.schedule === 'work') s.schedule = 'trader';
     msg(s, 'bad', `Layoffs: your company cut jobs in ${cr.name}. You're out of work.`);

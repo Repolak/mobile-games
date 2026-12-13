@@ -9,7 +9,7 @@ import { pregenHistory, beginDay } from './day.js';
 import { newWeek } from './gamble.js';
 import { TEAMS } from '../content/social.js';
 
-export const SCHEMA = 13;
+export const SCHEMA = 14;
 
 /**
  * @typedef {Object} TickerState
@@ -116,6 +116,11 @@ export const SCHEMA = 13;
  * @property {Job|null} job
  * @property {Record<string, boolean>} upgrades
  * @property {boolean} quit
+ * @property {number} saved weeknight slots saved for the weekend (max 3)
+ * @property {{id:string, value:number}[]} lux luxury items you own (value in cents)
+ * @property {{career:string, level:number, day:number}|null} past the career you left (rehire at the same level for a year)
+ * @property {boolean} vacation Monday off after a vacation weekend
+ * @property {{q:number, rep:number}} given donation reputation this quarter
  */
 
 /**
@@ -226,7 +231,7 @@ export function newGame(seed) {
       energy: 80, stress: 20, health: 70, mood: 50,
       housing: 'room', food: 'normal', rentMult: 1, missedRent: 0, hospital: 0, burnouts: [],
       job: { career: 'office', level: 0, perf: 0, days: 0, warnings: 0, sickUsed: 0, sickYear: 1, worked: 0, accrued: 0 },
-      upgrades: {}, quit: false,
+      upgrades: {}, quit: false, saved: 0, lux: [], past: null, vacation: false, given: { q: -1, rep: 0 },
     },
     schedule: 'work',
     slots: 0,
@@ -297,6 +302,16 @@ const MIGRATIONS = {
   12: (/** @type {any} */ s) => {
     s.world = newWorld();
     s.deals = [];
+  },
+  /** 13 → 14: life rework (M6): new home tiers, week budget, luxury, rehire. */
+  13: (/** @type {any} */ s) => {
+    const homes = /** @type {Record<string, string>} */ ({ condo: 'apt', townhouse: 'loft', villa: 'pent' });
+    for (const h of s.fin.homes) h.id = homes[h.id] || h.id;
+    if (s.fin.home) s.fin.home = homes[s.fin.home] || s.fin.home;
+    s.fin.loans.forEach((/** @type {any} */ l) => { if (l.asset && l.asset.startsWith('home:')) l.asset = `home:${homes[l.asset.slice(5)] || l.asset.slice(5)}`; });
+    if (s.life.housing === 'house') s.life.housing = 'loft';
+    if (s.life.upgrades.monitor) { s.gear.monitors = Math.max(s.gear.monitors, 1); delete s.life.upgrades.monitor; }
+    Object.assign(s.life, { saved: 0, lux: [], past: null, vacation: false, given: { q: -1, rep: 0 } });
   },
 };
 
