@@ -176,3 +176,45 @@ test('a played month with new instruments stays deterministic and money stays wh
   assert.equal(JSON.stringify(a.tickers.BLIP.d1), JSON.stringify(b.tickers.BLIP.d1));
   assert.ok(Number.isInteger(a.cash) && Number.isInteger(a.bank));
 });
+
+test('options v2: three expiries, writing needs NV12 and cover, spreads need NV8', async () => {
+  const { expiries, strikes, optReserve, optQuote } = await import('../src/sim/options.js');
+  const s = trader(12, 3, 10000000);
+  const ex = expiries(s);
+  assert.equal(ex.length, 3);
+  assert.ok(ex[0] < ex[1] && ex[1] < ex[2]);
+  const ks = strikes(s, 'NOVA');
+  const call = { type: 'opt', act: 'write', sym: 'NOVA', kind: 'call', strike: ks[5], exp: ex[0], qty: 1 };
+  assert.match(String(applyCommand(s, /** @type {any} */ (call)).error), /Option Writer/);
+  s.nodes.NV12 = true;
+  assert.match(String(applyCommand(s, /** @type {any} */ (call)).error), /100 free shares/);
+  applyCommand(s, { type: 'order', sym: 'NOVA', side: 'buy', kind: 'market', qty: 100 });
+  const c0 = s.cash;
+  assert.ok(applyCommand(s, /** @type {any} */ (call)).ok);
+  assert.ok(s.cash > c0, 'premium received');
+  assert.equal(s.opts[0].qty, -1);
+  assert.match(String(applyCommand(s, { type: 'order', sym: 'NOVA', side: 'sell', kind: 'market', qty: 50 }).error || ''), /cover/);
+  // Cash-secured put locks cash.
+  assert.ok(applyCommand(s, { type: 'opt', act: 'write', sym: 'NOVA', kind: 'put', strike: ks[1], exp: ex[1], qty: 2 }).ok);
+  assert.equal(optReserve(s), ks[1] * 200);
+  // Spreads.
+  const sp = { type: 'opt', act: 'spread', sym: 'MKT', kind: 'call', strike: strikes(s, 'MKT')[3], sell: strikes(s, 'MKT')[5], exp: ex[2], qty: 3 };
+  assert.match(String(applyCommand(s, /** @type {any} */ (sp)).error), /Spreads/);
+  s.nodes.NV8 = true;
+  const before = s.opts.length;
+  assert.ok(applyCommand(s, /** @type {any} */ (sp)).ok);
+  const legs = s.opts.slice(before);
+  assert.equal(legs.length, 2);
+  assert.equal(legs[0].grp, legs[1].grp);
+  // Closing one leg closes both.
+  assert.ok(applyCommand(s, { type: 'opt', act: 'sell', id: legs[1].id, qty: 3 }).ok);
+  assert.equal(s.opts.filter((o) => o.grp === legs[0].grp).length, 0);
+  // Short call settles against you at expiry if it ends in the money.
+  s.day = ex[0];
+  s.tickers.NOVA.px = ks[5] + 1000;
+  const { expireOptions } = await import('../src/sim/options.js');
+  const c1 = s.cash;
+  expireOptions(s);
+  assert.equal(c1 - s.cash, 1000 * 100, 'pays intrinsic on the short call');
+  assert.ok(optQuote(s, 'NOVA', 'call', ks[3], ex[1]).ask > 0);
+});

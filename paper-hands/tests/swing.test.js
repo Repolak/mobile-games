@@ -33,11 +33,11 @@ test('option prices: calls rise with price, more time costs more, ask > bid', ()
   const s = openWithSkill(40);
   const sym = 'NOVA';
   const ks = strikes(s, sym);
-  assert.equal(ks.length, 5);
+  assert.equal(ks.length, 7);
   const e0 = expiryDay(s, 0), e1 = expiryDay(s, 1);
-  const k = ks[2];
-  assert.ok(fairValue(s, sym, 'call', ks[0], e0) > fairValue(s, sym, 'call', ks[4], e0));
-  assert.ok(fairValue(s, sym, 'put', ks[4], e0) > fairValue(s, sym, 'put', ks[0], e0));
+  const k = ks[3];
+  assert.ok(fairValue(s, sym, 'call', ks[0], e0) > fairValue(s, sym, 'call', ks[6], e0));
+  assert.ok(fairValue(s, sym, 'put', ks[6], e0) > fairValue(s, sym, 'put', ks[0], e0));
   assert.ok(fairValue(s, sym, 'call', k, e1) > fairValue(s, sym, 'call', k, e0));
   const q = optQuote(s, sym, 'call', k, e0);
   assert.ok(q.ask > q.bid && Number.isInteger(q.ask) && Number.isInteger(q.bid));
@@ -45,7 +45,7 @@ test('option prices: calls rise with price, more time costs more, ask > bid', ()
 
 test('options: locked below the skill level, buy then sell back', () => {
   const s = openWithSkill(41);
-  const k = strikes(s, 'MKT')[2];
+  const k = strikes(s, 'MKT')[3];
   const exp = expiryDay(s, 0);
   s.prog.level = 0;
   assert.equal(applyCommand(s, { type: 'opt', act: 'buy', sym: 'MKT', kind: 'call', strike: k, exp, qty: 1 }).ok, false);
@@ -74,7 +74,7 @@ test('options expire on Friday and pay intrinsic value', () => {
 
 test('equity counts option value', () => {
   const s = openWithSkill(43);
-  const k = strikes(s, 'MKT')[2];
+  const k = strikes(s, 'MKT')[3];
   const exp = expiryDay(s, 1);
   applyCommand(s, { type: 'opt', act: 'buy', sym: 'MKT', kind: 'put', strike: k, exp, qty: 3 });
   const fair = optQuote(s, 'MKT', 'put', k, exp).fair * 3;

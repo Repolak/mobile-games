@@ -1,8 +1,9 @@
 // @ts-check
 /**
- * Weekly stock options. One contract = 100 shares. Calls pay if the price ends above the strike,
- * puts if it ends below. They expire at the Friday close and pay what they're worth then, or nothing.
- * Priced with Black-Scholes on the ticker's own volatility, plus a dealer markup.
+ * Stock options (DESIGN §5.3). One contract = 100 shares. Calls pay if the price ends above the
+ * strike, puts if it ends below. Expiries: this Friday, next Friday, month-end Friday; they settle
+ * in cash at that close. Priced with Black-Scholes on the price model's own variance.
+ * Positions carry a signed qty: negative = sold (written). `cost` is signed the same way.
  */
 import { T } from './tuning.js';
 import { optionIds } from './listings.js';
@@ -64,14 +65,27 @@ export function optQuote(s, sym, kind, strike, exp) {
   return { bid: Math.max(0, Math.round(f - edge)), ask: Math.max(T.OPT_MIN_EDGE, Math.round(f + edge)), fair: Math.round(f) };
 }
 
-/** Five strikes around the price, on round steps. @param {State} s @param {string} sym */
+/**
+ * Seven strikes around the price (DESIGN §5.3): 2.5% apart for the index and blue chips,
+ * 5% for everything wilder, rounded to a clean step.
+ * @param {State} s @param {string} sym
+ */
 export function strikes(s, sym) {
   const px = s.tickers[sym].px;
-  const raw = px * 0.03;
+  const cls = s.defs[sym].cls;
+  const raw = px * (cls === 'index' || cls === 'blue' ? 0.025 : 0.05);
   const mag = Math.pow(10, Math.floor(Math.log10(Math.max(1, raw))));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw) || 10 * mag;
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw * 0.8) || 10 * mag;
   const atm = Math.round(px / step) * step;
-  return [-2, -1, 0, 1, 2].map((i) => Math.round(atm + i * step)).filter((k) => k > 0);
+  return [-3, -2, -1, 0, 1, 2, 3].map((i) => Math.round(atm + i * step)).filter((k) => k > 0);
+}
+
+/** Open expiries: this Friday, next Friday, and the month-end Friday after them. @param {State} s */
+export function expiries(s) {
+  const a = expiryDay(s, 0), b = expiryDay(s, 1);
+  let m = b + 7;
+  while (dateOf(m + 7).month === dateOf(m).month) m += 7;
+  return [a, b, m];
 }
 
 /** Value of all option positions at the fair price. @param {State} s */
@@ -88,51 +102,139 @@ function book(s, r) {
   s.today.realized += r;
 }
 
-/**
- * Buy contracts. Returns an error or null.
- * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp @param {number} qty
- */
-export function buyOption(s, sym, kind, strike, exp, qty) {
+/** Cash locked by cash-secured puts (DESIGN §5.3). @param {State} s */
+export function optReserve(s) {
+  let v = 0;
+  for (const o of s.opts) if (o.qty < 0 && o.kind === 'put' && !o.grp) v += o.strike * 100 * -o.qty;
+  return v;
+}
+
+/** Shares of `sym` that back covered calls. @param {State} s @param {string} sym */
+export function coveredShares(s, sym) {
+  let n = 0;
+  for (const o of s.opts) if (o.sym === sym && o.qty < 0 && o.kind === 'call' && !o.grp) n += -o.qty * 100;
+  return n;
+}
+
+/** Checks shared by every option trade. @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp @param {number} qty */
+function openError(s, sym, kind, strike, exp, qty) {
   if (skillLevel(s) < T.OPT_SKILL) return `Options unlock at level ${T.OPT_SKILL}`;
   if (!optionIds(s).includes(sym)) return 'No options on this stock';
   if (s.phase !== 'market') return 'Options trade while the market is open';
   if (kind !== 'call' && kind !== 'put') return 'Pick call or put';
   if (!Number.isInteger(qty) || qty < 1 || qty > 1000) return 'Pick how many contracts';
-  if (exp !== expiryDay(s, 0) && exp !== expiryDay(s, 1)) return 'That expiry is not open';
+  if (!expiries(s).includes(exp)) return 'That expiry is not open';
   if (!strikes(s, sym).includes(strike) && !s.opts.some((o) => o.sym === sym && o.strike === strike)) return 'That strike is not open';
+  return null;
+}
+
+/**
+ * Trade `signed` contracts (+buy at the ask, −sell at the bid) of one contract line. Buying
+ * against a short (or selling against a long) closes it first. Returns realized P&L.
+ * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp
+ * @param {number} signed @param {number} [grp] spread group
+ */
+function fill(s, sym, kind, strike, exp, signed, grp) {
   const q = optQuote(s, sym, kind, strike, exp);
-  const cost = q.ask * qty;
-  if (cost > s.cash) return 'Not enough cash in the broker account';
-  s.cash -= cost;
-  let pos = s.opts.find((o) => o.sym === sym && o.kind === kind && o.strike === strike && o.exp === exp);
-  if (!pos) { pos = { id: s.nextId++, sym, kind, strike, exp, qty: 0, cost: 0 }; s.opts.push(pos); }
-  pos.qty += qty;
-  pos.cost += cost;
+  const px = signed > 0 ? q.ask : q.bid;
+  let pos = s.opts.find((o) => o.sym === sym && o.kind === kind && o.strike === strike && o.exp === exp && (o.grp || 0) === (grp || 0));
+  if (!pos) { pos = { id: s.nextId++, sym, kind, strike, exp, qty: 0, cost: 0, ...(grp ? { grp } : {}) }; s.opts.push(pos); }
+  let r = 0;
+  let rest = signed;
+  if (pos.qty && Math.sign(pos.qty) !== Math.sign(signed)) {
+    const n = Math.min(Math.abs(signed), Math.abs(pos.qty)) * Math.sign(signed);
+    const basis = Math.round((pos.cost * -n) / pos.qty);
+    // Closing n contracts: cash moves by −n×px, basis leaves the position.
+    r = -n * px - basis;
+    tradeXp(s, r, Math.abs(basis), 'option');
+    pos.qty += n;
+    pos.cost -= basis;
+    rest -= n;
+    book(s, r);
+  }
+  pos.qty += rest;
+  pos.cost += rest * px;
+  s.cash -= signed * px;
+  if (pos.qty === 0) s.opts = s.opts.filter((o) => o !== pos);
   s.today.trades++;
   s.life.energy = clampE(s, s.life.energy - T.TRADE_ENERGY);
+  return { r, px };
+}
+
+/**
+ * Buy contracts (or buy back short ones). Returns an error or null.
+ * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp @param {number} qty
+ */
+export function buyOption(s, sym, kind, strike, exp, qty) {
+  const err = openError(s, sym, kind, strike, exp, qty);
+  if (err) return err;
+  const cost = optQuote(s, sym, kind, strike, exp).ask * qty;
+  if (cost > s.cash - optReserve(s)) return 'Not enough cash in the broker account';
+  fill(s, sym, kind, strike, exp, qty);
   first(s, 'option', 'option');
   msg(s, 'good', `Bought ${qty} ${sym} ${fmtUsd(strike)} ${kind}${qty > 1 ? 's' : ''} for ${fmtUsd(cost)}`);
   return null;
 }
 
-/** Sell contracts back. @param {State} s @param {number} id @param {number} qty */
+/**
+ * Sell to open (Option Writer, NV12): covered calls need 100 shares per contract; cash-secured
+ * puts lock strike × 100 in cash until they expire or you buy them back.
+ * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp @param {number} qty
+ */
+export function writeOption(s, sym, kind, strike, exp, qty) {
+  if (!s.nodes.NV12) return 'Selling options needs Option Writer (Nerve tree)';
+  const err = openError(s, sym, kind, strike, exp, qty);
+  if (err) return err;
+  if (kind === 'call') {
+    const shares = s.positions[sym]?.qty || 0;
+    if (shares - coveredShares(s, sym) < qty * 100) return `Covered calls need ${qty * 100} free shares of ${sym}`;
+  } else if (s.cash - optReserve(s) < strike * 100 * qty) return `Cash-secured puts lock ${fmtUsd(strike * 100 * qty)} of cash`;
+  const got = optQuote(s, sym, kind, strike, exp).bid * qty;
+  fill(s, sym, kind, strike, exp, -qty);
+  first(s, 'write', 'option sold');
+  msg(s, 'good', `Sold ${qty} ${sym} ${fmtUsd(strike)} ${kind}${qty > 1 ? 's' : ''} for ${fmtUsd(got)}`);
+  return null;
+}
+
+/**
+ * Debit spread (Spreads, NV8): buy one strike and sell a further one, same kind and expiry.
+ * The most you can lose is what you pay. Returns an error or null.
+ * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} buyK @param {number} sellK @param {number} exp @param {number} qty
+ */
+export function buySpread(s, sym, kind, buyK, sellK, exp, qty) {
+  if (!s.nodes.NV8) return 'Spreads need the Spreads node (Nerve tree)';
+  const err = openError(s, sym, kind, buyK, exp, qty) || openError(s, sym, kind, sellK, exp, qty);
+  if (err) return err;
+  if (kind === 'call' ? sellK <= buyK : sellK >= buyK) return kind === 'call' ? 'Sell a higher strike than you buy' : 'Sell a lower strike than you buy';
+  const debit = (optQuote(s, sym, kind, buyK, exp).ask - optQuote(s, sym, kind, sellK, exp).bid) * qty;
+  if (debit > s.cash - optReserve(s)) return 'Not enough cash in the broker account';
+  const grp = s.nextId++;
+  fill(s, sym, kind, buyK, exp, qty, grp);
+  fill(s, sym, kind, sellK, exp, -qty, grp);
+  first(s, 'spread', 'spread');
+  msg(s, 'good', `${sym} ${fmtUsd(buyK)}/${fmtUsd(sellK)} ${kind} spread ×${qty} for ${fmtUsd(debit)}. Max loss ${fmtUsd(debit)}, max gain ${fmtUsd(Math.abs(sellK - buyK) * 100 * qty - debit)}.`);
+  return null;
+}
+
+/**
+ * Close contracts from a position (sell longs, buy back shorts). A spread leg closes the whole
+ * spread. Returns an error or null.
+ * @param {State} s @param {number} id @param {number} qty
+ */
 export function sellOption(s, id, qty) {
   const pos = s.opts.find((o) => o.id === id);
   if (!pos) return 'No such option';
   if (s.phase !== 'market') return 'Options trade while the market is open';
-  const n = Math.min(qty, pos.qty);
+  const legs = pos.grp ? s.opts.filter((o) => o.grp === pos.grp) : [pos];
+  const n = Math.min(qty, Math.abs(pos.qty));
   if (!Number.isInteger(n) || n < 1) return 'Pick how many contracts';
-  const q = optQuote(s, pos.sym, pos.kind, pos.strike, pos.exp);
-  const got = q.bid * n;
-  const basis = Math.round((pos.cost * n) / pos.qty);
-  s.cash += got;
-  pos.qty -= n;
-  pos.cost -= basis;
-  if (pos.qty === 0) s.opts = s.opts.filter((o) => o !== pos);
-  book(s, got - basis);
-  tradeXp(s, got - basis, basis, 'option');
-  s.today.trades++;
-  msg(s, got >= basis ? 'good' : 'bad', `Sold ${n} ${pos.sym} ${pos.kind}${n > 1 ? 's' : ''} for ${fmtUsd(got)} (${got >= basis ? '+' : '−'}${fmtUsd(Math.abs(got - basis))})`);
+  const cost = legs.reduce((a, o) => a + (o.qty < 0 ? optQuote(s, o.sym, o.kind, o.strike, o.exp).ask * n : -optQuote(s, o.sym, o.kind, o.strike, o.exp).bid * n), 0);
+  if (cost > s.cash) return 'Not enough cash to buy them back';
+  let r = 0;
+  // Close the short leg first so the long leg is never left selling into nothing.
+  for (const o of legs.slice().sort((a, b) => a.qty - b.qty)) r += fill(s, o.sym, o.kind, o.strike, o.exp, o.qty < 0 ? n : -n, o.grp).r;
+  const what = pos.grp ? 'spread' : `${pos.kind}${n > 1 ? 's' : ''}`;
+  msg(s, r >= 0 ? 'good' : 'bad', `Closed ${n} ${pos.sym} ${what} (${r >= 0 ? '+' : '−'}${fmtUsd(Math.abs(r))})`);
   return null;
 }
 
@@ -143,13 +245,16 @@ export function expireOptions(s) {
     if (o.exp > s.day) { keep.push(o); continue; }
     const px = s.tickers[o.sym].px;
     const per = o.kind === 'call' ? Math.max(0, px - o.strike) : Math.max(0, o.strike - px);
+    // Shorts (qty < 0) pay what the option is worth.
     const pay = per * 100 * o.qty;
+    const pnl = pay - o.cost;
     s.cash += pay;
-    book(s, pay - o.cost);
-    tradeXp(s, pay - o.cost, o.cost, 'option');
-    if (pay > 0) msg(s, pay >= o.cost ? 'good' : 'bad', `${o.sym} ${o.kind}s paid ${fmtUsd(pay)} at expiry (${pay >= o.cost ? '+' : '−'}${fmtUsd(Math.abs(pay - o.cost))})`);
-    else msg(s, 'bad', `${o.sym} ${fmtUsd(o.strike)} ${o.kind}s expired worthless (−${fmtUsd(o.cost)})`);
-    s.today.notes.push(`${o.sym} ${o.kind}s expired: ${pay >= o.cost ? '+' : '−'}${fmtUsd(Math.abs(pay - o.cost))}`);
+    book(s, pnl);
+    tradeXp(s, pnl, Math.abs(o.cost), 'option');
+    const tag = `${o.qty < 0 ? 'short ' : ''}${o.sym} ${fmtUsd(o.strike)} ${o.kind}s`;
+    if (pay !== 0) msg(s, pnl >= 0 ? 'good' : 'bad', `${tag} settled at ${fmtUsd(Math.abs(pay))} (${pnl >= 0 ? '+' : '−'}${fmtUsd(Math.abs(pnl))})`);
+    else msg(s, pnl >= 0 ? 'good' : 'bad', `${tag} expired worthless (${pnl >= 0 ? '+' : '−'}${fmtUsd(Math.abs(pnl))})`);
+    s.today.notes.push(`${tag} expired: ${pnl >= 0 ? '+' : '−'}${fmtUsd(Math.abs(pnl))}`);
   }
   s.opts = keep;
 }

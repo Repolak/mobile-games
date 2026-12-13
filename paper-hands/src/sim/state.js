@@ -61,8 +61,9 @@ export const SCHEMA = 12;
 /**
  * @typedef {Object} OptPos
  * @property {number} id @property {string} sym @property {'call'|'put'} kind
- * @property {number} strike cents @property {number} exp expiry day @property {number} qty contracts
- * @property {number} cost total paid, cents
+ * @property {number} strike cents @property {number} exp expiry day @property {number} qty contracts (negative = sold)
+ * @property {number} cost total paid, cents (negative = premium received)
+ * @property {number} [grp] spread group: legs open and close together
  */
 
 /**

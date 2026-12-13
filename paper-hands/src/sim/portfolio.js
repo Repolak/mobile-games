@@ -2,7 +2,7 @@
 /** Positions, equity, buying power, margin math. All money in int cents. */
 import { T } from './tuning.js';
 import { assetValue, loanTotal } from './finance.js';
-import { optionsValue } from './options.js';
+import { optionsValue, optReserve, coveredShares } from './options.js';
 
 /** @typedef {import('./state.js').State} State */
 /**
@@ -97,8 +97,8 @@ export const gross = (s) => longMV(s) + shortMV(s);
 
 /** Cash or margin free for new stock buys. @param {State} s */
 export function buyingPower(s) {
-  if (!s.marginOn) return Math.max(0, s.cash - futMargin(s));
-  return Math.max(0, leverage(s) * (equity(s) - futMargin(s)) - gross(s));
+  if (!s.marginOn) return Math.max(0, s.cash - futMargin(s) - optReserve(s));
+  return Math.max(0, leverage(s) * (equity(s) - futMargin(s) - optReserve(s)) - gross(s));
 }
 
 /** Equity needed to avoid a margin call. @param {State} s */
@@ -112,6 +112,7 @@ export const maintenance = (s) => Math.round(T.MAINT_LONG * longMV(s) + T.MAINT_
 export function tradeError(s, id, signed, px) {
   const q = qtyOf(s, id);
   const after = q + signed;
+  if (signed < 0 && q > 0 && after < coveredShares(s, id)) return 'Those shares cover calls you sold. Buy the calls back first.';
   const shrinks = Math.abs(after) <= Math.abs(q) && Math.sign(after) !== -Math.sign(q);
   if (shrinks) return null;
   if (isFut(s, id)) {
@@ -124,12 +125,12 @@ export function tradeError(s, id, signed, px) {
   }
   if (!s.marginOn) {
     if (after < 0) return 'Short selling needs margin';
-    if (signed * px > s.cash - futMargin(s)) return 'Not enough cash';
+    if (signed * px > s.cash - futMargin(s) - optReserve(s)) return 'Not enough cash';
     return null;
   }
   if (after < 0 && s.tickers[id].SI > T.HTB_SI && !s.nodes.NV7) return 'Hard to borrow: too many shorts already';
   const g = gross(s) - Math.abs(q) * px + Math.abs(after) * px;
-  if (g > leverage(s) * (equity(s) - futMargin(s))) return 'Not enough buying power';
+  if (g > leverage(s) * (equity(s) - futMargin(s) - optReserve(s))) return 'Not enough buying power';
   return null;
 }
 

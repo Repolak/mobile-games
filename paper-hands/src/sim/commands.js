@@ -12,7 +12,7 @@ import { careerOf, applyJob, enroll } from './career.js';
 import * as F from './finance.js';
 import { playCasino, blackjack, placeBet } from './gamble.js';
 import { partnerAct } from './people.js';
-import { buyOption, sellOption } from './options.js';
+import { buyOption, sellOption, writeOption, buySpread, optReserve } from './options.js';
 import { listed, allHours } from './listings.js';
 import { requestIpo } from './corporate.js';
 
@@ -38,7 +38,8 @@ import { requestIpo } from './corporate.js';
  *  | {type:'bj', act:'deal'|'hit'|'stand'|'double', bet?:number}
  *  | {type:'bet', game:number, side:number, amt:number}
  *  | {type:'partner', act:'movein'|'propose'|'breakup', big?:boolean}
- *  | {type:'opt', act:'buy', sym:string, kind:'call'|'put', strike:number, exp:number, qty:number}
+ *  | {type:'opt', act:'buy'|'write', sym:string, kind:'call'|'put', strike:number, exp:number, qty:number}
+ *  | {type:'opt', act:'spread', sym:string, kind:'call'|'put', strike:number, sell:number, exp:number, qty:number}
  *  | {type:'opt', act:'sell', id:number, qty:number}
  *  | {type:'node', id:string} | {type:'respec'}
  *  | {type:'ipo', id:string, amt:number}} Command
@@ -123,7 +124,7 @@ function run(s, c) {
         if (c.amt > s.cash) return 'Not enough cash in the broker account';
         // Keep stock maintenance plus the full futures margin after the withdrawal.
         if (equity(s) - c.amt < maintenance(s) + Math.round((1 - T.FUT_MAINT) * futMargin(s))) return 'That would trigger a margin call';
-        if (c.amt > s.cash - futMargin(s)) return 'That cash backs your futures';
+        if (c.amt > s.cash - futMargin(s) - optReserve(s)) return 'That cash backs your futures or sold puts';
         s.cash -= c.amt;
         s.today.xferOut += c.amt;
       }
@@ -229,7 +230,10 @@ function run(s, c) {
     case 'opt': {
       const a = access(s);
       if (a.mode === 'no') return a.why;
-      const e = c.act === 'buy' ? buyOption(s, c.sym, c.kind, c.strike, c.exp, c.qty) : sellOption(s, c.id, c.qty);
+      const e = c.act === 'buy' ? buyOption(s, c.sym, c.kind, c.strike, c.exp, c.qty)
+        : c.act === 'write' ? writeOption(s, c.sym, c.kind, c.strike, c.exp, c.qty)
+          : c.act === 'spread' ? buySpread(s, c.sym, c.kind, c.strike, c.sell, c.exp, c.qty)
+            : sellOption(s, c.id, c.qty);
       if (!e) sneakCheck(s);
       return e;
     }

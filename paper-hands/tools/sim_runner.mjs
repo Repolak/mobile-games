@@ -77,7 +77,7 @@ const BOTS = {
       const sym = pick(r, ['QBIT', 'ZIPP', 'HELX', 'PIXL', 'SUNR']);
       const kind = rand(r) < 0.6 ? 'call' : 'put';
       const ks = strikes(s, sym);
-      const strike = kind === 'call' ? ks[3] : ks[1];
+      const strike = kind === 'call' ? ks[4] : ks[2];
       const exp = expiryDay(s, 0);
       const ask = optQuote(s, sym, kind, strike, exp).ask;
       const n = Math.floor((s.cash * 0.15) / Math.max(1, ask));
@@ -96,7 +96,7 @@ const BOTS = {
       if (skillLevel(s) < T.OPT_SKILL || s.opts.length) return;
       const worst = stockIds(s).slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
       if (dayChange(s, worst) > -0.025) return;
-      const strike = strikes(s, worst)[2];
+      const strike = strikes(s, worst)[3];
       const exp = expiryDay(s, 1);
       const ask = optQuote(s, worst, 'call', strike, exp).ask;
       const n = Math.floor((s.cash * 0.2) / Math.max(1, ask));
