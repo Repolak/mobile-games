@@ -1,0 +1,9 @@
+{
+  "name": "paper-hands",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "balance": "node tools/sim_runner.mjs --seeds 1-20 --years 5"
+  }
+}

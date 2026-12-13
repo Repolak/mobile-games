@@ -1,0 +1,37 @@
+// Offline support. Network first (so updates show up at once), cache as the fallback.
+const CACHE = 'paper-hands-v1';
+const FILES = [
+  './', 'index.html', 'styles.css', 'manifest.json',
+  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png',
+  'src/main.js',
+  'src/content/headlines.js', 'src/content/life.js', 'src/content/lifeEvents.js', 'src/content/tickers.js',
+  'src/sim/clock.js', 'src/sim/commands.js', 'src/sim/day.js', 'src/sim/events.js', 'src/sim/life.js',
+  'src/sim/market.js', 'src/sim/news.js', 'src/sim/orders.js', 'src/sim/portfolio.js', 'src/sim/progression.js',
+  'src/sim/rng.js', 'src/sim/state.js', 'src/sim/tuning.js',
+  'src/ui/app.js', 'src/ui/chart.js', 'src/ui/dom.js', 'src/ui/fmt.js', 'src/ui/sound.js', 'src/ui/tradeSheet.js',
+  'src/ui/screens/life.js', 'src/ui/screens/market.js', 'src/ui/screens/news.js', 'src/ui/screens/portfolio.js',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(
+    fetch(e.request)
+      .then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+        return res;
+      })
+      .catch(() => caches.match(e.request).then((hit) => hit || caches.match('index.html'))),
+  );
+});

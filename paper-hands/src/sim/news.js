@@ -1,0 +1,108 @@
+// @ts-check
+/** Company news, macro news, earnings and tip shocks. */
+import { T } from './tuning.js';
+import { rand, normal, pick } from './rng.js';
+import { TICKERS, STOCK_IDS } from '../content/tickers.js';
+import { HEADLINES, MACRO, EARN_TEXT } from '../content/headlines.js';
+import { skillLevel } from './progression.js';
+
+/** @typedef {import('./state.js').State} State */
+/** @typedef {import('./state.js').News} News */
+
+/** Minutes between a headline and when you see it. @param {State} s */
+export function newsDelay(s) {
+  const lv = skillLevel(s);
+  if (lv >= 9) return 0;
+  const cut = s.life.upgrades.phone ? T.PHONE_DELAY_CUT : 0;
+  return Math.max(0, Math.round(T.NEWS_DELAY - lv * T.NEWS_DELAY_PER_SKILL - cut));
+}
+
+/** @param {State} s @param {News} n */
+function push(s, n) {
+  s.news.push(n);
+  if (s.news.length > T.NEWS_CAP) s.news.splice(0, s.news.length - T.NEWS_CAP);
+}
+
+/**
+ * A company-specific shock. Part of it is permanent (fair value moves), the rest fades.
+ * @param {State} s @param {string} sym @param {number} I log impact
+ * @param {string} text @param {string} kind @param {number} vis
+ */
+export function companyNews(s, sym, I, text, kind, vis) {
+  const k = s.tickers[sym];
+  k.pool += I;
+  k.lf += I * T.NEWS_PERM;
+  push(s, { id: s.nextId++, day: s.day, tick: s.tick, vis, sym, text, I, kind });
+}
+
+/** @param {State} s @param {number} I @param {string} text @param {number} vis */
+export function macroNews(s, I, text, vis) {
+  s.market.pool += I;
+  push(s, { id: s.nextId++, day: s.day, tick: s.tick, vis, sym: null, text, I, kind: 'macro' });
+}
+
+/** @param {State} s @param {number} sigma @param {number} floor */
+function impact(s, sigma, floor) {
+  const n = normal(s.rng.news);
+  return Math.sign(n || 1) * (floor + Math.abs(n) * sigma);
+}
+
+/** @param {State} s @param {string} sym @param {boolean} up */
+export function headline(s, sym, up) {
+  const c = TICKERS[sym];
+  const set = HEADLINES[c.sector];
+  return pick(s.rng.news, up ? set.up : set.down).replace('{n}', c.name);
+}
+
+/** Random news during the session. @param {State} s */
+export function rollTickNews(s) {
+  const rs = s.rng.news;
+  if (rand(rs) < T.NEWS_PER_DAY / T.MARKET_TICKS) {
+    const sym = pick(rs, [...STOCK_IDS, 'BLIP']);
+    const I = impact(s, T.NEWS_SIGMA * (sym === 'BLIP' ? 2 : 1), 0.008);
+    companyNews(s, sym, I, headline(s, sym, I > 0), 'news', s.tick + newsDelay(s));
+  }
+  if (rand(rs) < T.MACRO_PER_DAY / T.MARKET_TICKS) {
+    const I = impact(s, T.MACRO_SIGMA, 0.003);
+    macroNews(s, I, pick(rs, I > 0 ? MACRO.up : MACRO.down), s.tick + newsDelay(s));
+  }
+}
+
+/** Earnings, overnight headlines and scheduled tip shocks, before the open. @param {State} s */
+export function overnightNews(s) {
+  const rs = s.rng.news;
+  for (const sym of STOCK_IDS) {
+    const c = TICKERS[sym];
+    if (c.earnMult <= 0 || mod(s.tradingDay + c.earnOff, T.EARN_EVERY) !== 0) continue;
+    const I = (normal(rs) * T.EARN_SIGMA + T.EARN_BIAS) * c.earnMult;
+    const key = I > 0.012 * c.earnMult ? 'beat' : I < -0.012 * c.earnMult ? 'miss' : 'flat';
+    companyNews(s, sym, I, EARN_TEXT[key].replace('{n}', c.name), 'earnings', -1);
+  }
+  const count = Math.floor(T.OVERNIGHT_NEWS + rand(rs));
+  for (let i = 0; i < count; i++) {
+    const sym = pick(rs, [...STOCK_IDS, 'BLIP']);
+    const I = impact(s, T.NEWS_SIGMA, 0.008);
+    companyNews(s, sym, I, headline(s, sym, I > 0), 'news', -1);
+  }
+  for (const sc of s.scheduled) if (sc.day === s.day) companyNews(s, sc.sym, sc.I, sc.text, 'news', -1);
+  s.scheduled = s.scheduled.filter((sc) => sc.day > s.day);
+}
+
+/** @param {number} a @param {number} n */
+const mod = (a, n) => ((a % n) + n) % n;
+
+/** Trading days until a ticker's next earnings (0 = today). @param {State} s @param {string} sym */
+export function earningsIn(s, sym) {
+  const c = TICKERS[sym];
+  if (c.earnMult <= 0) return -1;
+  return mod(-(s.tradingDay + c.earnOff), T.EARN_EVERY);
+}
+
+/** News the player can see right now, newest first. @param {State} s */
+export function visibleNews(s) {
+  const live = s.phase === 'market';
+  return s.news
+    .filter((n) => n.day < s.day || n.vis < 0 || !live || n.vis <= s.tick)
+    .slice()
+    .reverse();
+}

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Paper Hands">
+<meta name="theme-color" content="#0a0f1e">
+<title>Paper Hands</title>
+<meta name="claude:search" content="Paper Hands is a mobile day-trading and life sim game. You trade fictional stocks on live candle charts during your lunch break, pay rent, manage energy and stress, and try to quit your day job within five years. Dark trading-terminal look with green and red candles.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud"></header>
+  <div id="toasts" aria-live="polite"></div>
+  <main id="screen"></main>
+  <div id="phasebar"></div>
+  <nav id="tabs"></nav>
+</div>
+<div id="sheet" hidden></div>
+<div id="modal" hidden></div>
+<div id="boot" hidden></div>
+<noscript><p style="padding:20px">Paper Hands needs JavaScript.</p></noscript>
+<script>
+  window.addEventListener('error', function (e) {
+    var b = document.getElementById('boot');
+    if (b) { b.hidden = false; b.textContent = 'Error: ' + (e.message || 'unknown') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''); }
+  });
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

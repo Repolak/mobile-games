@@ -1,0 +1,167 @@
+// @ts-check
+/** Every player action goes through applyCommand. */
+import { T } from './tuning.js';
+import { TICKERS } from '../content/tickers.js';
+import { HOUSING, FOOD, UPGRADES } from '../content/life.js';
+import { execute } from './orders.js';
+import { equity, maintenance, shortMV } from './portfolio.js';
+import { skillLevel } from './progression.js';
+import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd } from './life.js';
+import { chooseEvent } from './events.js';
+import { openMarket, sleep, nextDay } from './day.js';
+
+/** @typedef {import('./state.js').State} State */
+
+/**
+ * @typedef {{type:'schedule', value:string}
+ *  | {type:'openMarket'}
+ *  | {type:'order', sym:string, side:'buy'|'sell', kind:'market'|'limit'|'stop', qty:number, price?:number}
+ *  | {type:'cancel', id:number}
+ *  | {type:'transfer', amt:number, to:'bank'|'broker'}
+ *  | {type:'action', id:string}
+ *  | {type:'event', choice:number}
+ *  | {type:'sleep'} | {type:'nextDay'}
+ *  | {type:'food', id:string} | {type:'move', id:string} | {type:'upgrade', id:string}
+ *  | {type:'repay', amt:number} | {type:'quit'} | {type:'margin', on:boolean}} Command
+ */
+
+/** @param {unknown} n */
+const isPosInt = (n) => Number.isInteger(n) && /** @type {number} */ (n) > 0;
+
+/**
+ * Apply one command. Never throws on bad input; returns an error message instead.
+ * @param {State} s
+ * @param {Command} c
+ * @returns {{ok:boolean, error?:string}}
+ */
+export function applyCommand(s, c) {
+  const err = run(s, c);
+  return err ? { ok: false, error: err } : { ok: true };
+}
+
+/** @param {State} s @param {Command} c @returns {string|null} */
+function run(s, c) {
+  if (s.phase === 'over') return 'The run is over';
+  const l = s.life;
+  switch (c.type) {
+    case 'schedule': {
+      if (s.phase !== 'morning') return 'Pick your day in the morning';
+      if (s.schedule === 'hospital') return "You're in hospital";
+      const ok = l.job ? ['work', 'sick', ...(skillLevel(s) >= 3 ? ['part'] : [])] : ['trader'];
+      if (!ok.includes(c.value)) return 'Not an option today';
+      s.schedule = /** @type {State['schedule']} */ (c.value);
+      return null;
+    }
+    case 'openMarket':
+      if (s.phase !== 'morning') return 'Market is not opening now';
+      openMarket(s);
+      return null;
+
+    case 'order': {
+      const def = TICKERS[c.sym];
+      if (!def) return 'Unknown ticker';
+      if (skillLevel(s) < def.unlock) return `Unlocks at skill ${def.unlock}`;
+      if (!isPosInt(c.qty) || c.qty > 1e7) return 'Quantity must be a whole number';
+      if (c.kind === 'stop' && skillLevel(s) < 2) return 'Stop orders unlock at skill 2';
+      const a = access(s);
+      if (a.mode === 'no') return a.why;
+      if (c.kind === 'market') {
+        if (s.phase !== 'market') return 'Market is closed. Use a limit or stop order.';
+        const e = execute(s, c.sym, c.side, c.qty);
+        if (e) return e;
+        sneakCheck(s);
+        return null;
+      }
+      if (!isPosInt(c.price)) return 'Enter a price';
+      if (s.orders.length >= 20) return 'Too many open orders';
+      s.orders.push({ id: s.nextId++, sym: c.sym, side: c.side, type: c.kind, qty: c.qty, price: /** @type {number} */ (c.price) });
+      msg(s, 'info', `${c.kind === 'limit' ? 'Limit' : 'Stop'} ${c.side} ${c.qty} ${c.sym} @ ${fmtUsd(/** @type {number} */ (c.price))} placed`);
+      if (s.phase === 'market') sneakCheck(s);
+      return null;
+    }
+    case 'cancel': {
+      const before = s.orders.length;
+      s.orders = s.orders.filter((o) => o.id !== c.id);
+      return s.orders.length === before ? 'No such order' : null;
+    }
+    case 'transfer': {
+      if (!isPosInt(c.amt)) return 'Enter an amount';
+      if (c.to === 'broker') {
+        if (c.amt > s.bank) return 'Not enough in the bank';
+        s.bank -= c.amt;
+      } else {
+        if (c.amt > s.cash) return 'Not enough cash in the broker account';
+        if (s.marginOn && equity(s) - c.amt < maintenance(s)) return 'That would trigger a margin call';
+        s.cash -= c.amt;
+        s.today.xferOut += c.amt;
+      }
+      s.transfers.push({ amt: c.amt, to: c.to });
+      msg(s, 'info', `${fmtUsd(c.amt)} on its way to your ${c.to === 'bank' ? 'bank' : 'broker'}. Arrives tomorrow.`);
+      return null;
+    }
+    case 'action': return doAction(s, c.id);
+    case 'event': return chooseEvent(s, c.choice);
+    case 'sleep': return sleep(s);
+    case 'nextDay': return nextDay(s);
+
+    case 'food': {
+      if (!FOOD.some((f) => f.id === c.id)) return 'Unknown food';
+      l.food = c.id;
+      return null;
+    }
+    case 'move': {
+      const h = HOUSING.find((x) => x.id === c.id);
+      if (!h) return 'Unknown home';
+      if (h.id === l.housing) return 'You already live here';
+      const up = h.rent > housingOf(s).rent;
+      const fee = up ? h.rent : Math.round(h.rent / 2);
+      if (fee > s.bank) return `Moving costs ${fmtUsd(fee)} (deposit). Not enough in the bank.`;
+      payBill(s, fee, `Moving to ${h.name}`);
+      l.housing = h.id;
+      l.rentMult = 1;
+      msg(s, 'good', `You moved into a ${h.name.toLowerCase()}.`);
+      return null;
+    }
+    case 'upgrade': {
+      const u = UPGRADES.find((x) => x.id === c.id);
+      if (!u) return 'Unknown item';
+      if (l.upgrades[u.id]) return 'Already owned';
+      if (u.cost > s.bank) return 'Not enough in the bank';
+      payBill(s, u.cost, u.name);
+      l.upgrades[u.id] = true;
+      msg(s, 'good', `Bought: ${u.name}`);
+      return null;
+    }
+    case 'repay': {
+      if (!isPosInt(c.amt)) return 'Enter an amount';
+      const amt = Math.min(c.amt, s.debt, s.bank);
+      if (amt <= 0) return s.debt <= 0 ? 'No debt' : 'Not enough in the bank';
+      s.bank -= amt;
+      s.debt -= amt;
+      return null;
+    }
+    case 'quit': {
+      if (!l.job) return 'No job to quit';
+      addIncome(s, l.job.accrued, 'Final paycheck');
+      l.job = null;
+      l.quit = true;
+      if (s.phase === 'morning' || s.phase === 'market') s.schedule = 'trader';
+      msg(s, 'good', 'You quit your job. Full-time trader now!');
+      return null;
+    }
+    case 'margin': {
+      if (c.on) {
+        if (skillLevel(s) < 4) return 'Margin unlocks at skill 4';
+        if (equity(s) < T.MARGIN_MIN_EQUITY) return `Margin needs ${fmtUsd(T.MARGIN_MIN_EQUITY)} in the broker account`;
+        s.marginOn = true;
+        msg(s, 'info', 'Margin on: 2× buying power and short selling.');
+      } else {
+        if (s.cash < 0 || shortMV(s) > 0) return 'Pay back the margin loan and close shorts first';
+        s.marginOn = false;
+      }
+      return null;
+    }
+    default:
+      return 'Unknown command';
+  }
+}

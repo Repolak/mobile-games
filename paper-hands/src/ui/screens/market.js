@@ -1,0 +1,182 @@
+// @ts-check
+/** Market tab: watchlist chips, chart, buy/sell, ticker news. */
+import { TICKERS, TICKER_IDS } from '../../content/tickers.js';
+import { T } from '../../sim/tuning.js';
+import { dayChange, quote } from '../../sim/market.js';
+import { qtyOf, avgCost, unrealized, buyingPower } from '../../sim/portfolio.js';
+import { access } from '../../sim/life.js';
+import { blip } from '../sound.js';
+import { has } from '../../sim/progression.js';
+import { earningsIn, visibleNews } from '../../sim/news.js';
+import { tickTime } from '../../sim/clock.js';
+import { drawChart, sparkPath } from '../chart.js';
+import { usd, pct, signed, dir, esc } from '../fmt.js';
+import { onTap, setHtml } from '../dom.js';
+import { openTrade } from '../tradeSheet.js';
+import { newsHint } from './news.js';
+
+/** @typedef {import('../app.js').Ctx} Ctx */
+
+/** Tickers shown in the watchlist. @param {Ctx} ctx */
+export function watchIds(ctx) {
+  const ids = TICKER_IDS.filter((id) => id !== 'MKT' && (id !== 'BLIP' || has(ctx.S, 6)));
+  return ['MKT', ...ids];
+}
+
+export function marketScreen() {
+  /** @type {HTMLElement} */ let chips;
+  /** @type {HTMLElement} */ let head;
+  /** @type {HTMLElement} */ let tfEl;
+  /** @type {HTMLCanvasElement} */ let cv;
+  /** @type {HTMLElement} */ let posEl;
+  /** @type {HTMLElement} */ let newsEl;
+  /** @type {HTMLElement} */ let buyEl;
+  /** @type {HTMLElement} */ let sellEl;
+  /** @type {HTMLElement} */ let noteEl;
+  /** @type {HTMLInputElement} */ let qtyIn;
+  /** @type {number|null} */ let crossX = null;
+  let lastKey = '';
+  /** @type {ResizeObserver|null} */ let ro = null;
+
+  return {
+    /** @param {HTMLElement} root @param {Ctx} ctx */
+    mount(root, ctx) {
+      root.innerHTML = `
+        <div class="chips" id="m-chips"></div>
+        <div id="m-head" class="m-head"></div>
+        <div class="seg tf" id="m-tf"></div>
+        <canvas id="m-cv" class="chart" aria-label="Price chart"></canvas>
+        <div id="m-pos" class="pos"></div>
+        <div class="qrow" aria-label="Shares per tap">
+          <button data-act="qd" aria-label="Fewer shares">−</button>
+          <input id="m-qty" inputmode="numeric" autocomplete="off" aria-label="Shares per tap">
+          <button data-act="qu" aria-label="More shares">+</button>
+          <button data-act="qs:1">1</button><button data-act="qs:10">10</button><button data-act="qs:100">100</button><button data-act="qs:max">Max</button>
+        </div>
+        <div class="tradebar">
+          <button id="m-buy" data-act="buy" class="btn-buy big"></button>
+          <button id="m-sell" data-act="sell" class="btn-sell big"></button>
+        </div>
+        <div id="m-note" class="note center"></div>
+        <button class="ghost wide" data-act="order">Limit or stop order…</button>
+        <div id="m-news" class="news"></div>`;
+      chips = /** @type {HTMLElement} */ (root.querySelector('#m-chips'));
+      head = /** @type {HTMLElement} */ (root.querySelector('#m-head'));
+      tfEl = /** @type {HTMLElement} */ (root.querySelector('#m-tf'));
+      cv = /** @type {HTMLCanvasElement} */ (root.querySelector('#m-cv'));
+      posEl = /** @type {HTMLElement} */ (root.querySelector('#m-pos'));
+      newsEl = /** @type {HTMLElement} */ (root.querySelector('#m-news'));
+      buyEl = /** @type {HTMLElement} */ (root.querySelector('#m-buy'));
+      sellEl = /** @type {HTMLElement} */ (root.querySelector('#m-sell'));
+      noteEl = /** @type {HTMLElement} */ (root.querySelector('#m-note'));
+      qtyIn = /** @type {HTMLInputElement} */ (root.querySelector('#m-qty'));
+      qtyIn.value = String(ctx.ui.qty);
+      qtyIn.addEventListener('input', () => {
+        const n = parseInt(qtyIn.value, 10);
+        if (n >= 1) { ctx.ui.qty = n; ctx.saveUi(); lastKey = ''; }
+      });
+      qtyIn.addEventListener('blur', () => { qtyIn.value = String(ctx.ui.qty); });
+      /** @param {number} n */
+      const setQty = (n) => { ctx.ui.qty = Math.max(1, Math.floor(n)); qtyIn.value = String(ctx.ui.qty); ctx.saveUi(); lastKey = ''; };
+      lastKey = '';
+      onTap(root, (act) => {
+        const [a, v] = act.split(':');
+        if (a === 'sym') { ctx.ui.sym = v; ctx.saveUi(); lastKey = ''; }
+        else if (a === 'tf') { ctx.ui.tf = /** @type {any} */ (v); ctx.saveUi(); lastKey = ''; }
+        else if (a === 'order') openTrade(ctx, ctx.ui.sym, 'buy');
+        else if (a === 'qd' || a === 'qu') {
+          const step = ctx.S.life.energy < T.TILT_ENERGY ? 2 : 1;
+          setQty(ctx.ui.qty + (a === 'qu' ? step : -step));
+        } else if (a === 'qs') {
+          setQty(v === 'max' ? Math.max(1, Math.floor(buyingPower(ctx.S) / quote(ctx.S, ctx.ui.sym).ask)) : Number(v));
+        } else if (a === 'buy' || a === 'sell') {
+          const sym = ctx.ui.sym;
+          const own = qtyOf(ctx.S, sym);
+          const qty = a === 'sell' && own > 0 && !ctx.S.marginOn ? Math.min(ctx.ui.qty, own) : ctx.ui.qty;
+          const r = ctx.dispatch({ type: 'order', sym, side: a, kind: 'market', qty });
+          if (r.ok) blip(a);
+          lastKey = '';
+        }
+      });
+      /** @param {PointerEvent} e */
+      const move = (e) => { const r = cv.getBoundingClientRect(); crossX = e.clientX - r.left; lastKey = ''; };
+      cv.addEventListener('pointerdown', move);
+      cv.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') move(e); });
+      const clear = () => { crossX = null; lastKey = ''; };
+      cv.addEventListener('pointerup', clear);
+      cv.addEventListener('pointercancel', clear);
+      cv.addEventListener('pointerleave', clear);
+      ro = new ResizeObserver(() => { lastKey = ''; });
+      ro.observe(cv);
+    },
+    unmount() { if (ro) ro.disconnect(); ro = null; },
+    /** @param {Ctx} ctx */
+    update(ctx) {
+      const S = ctx.S;
+      if (!TICKERS[ctx.ui.sym] || (ctx.ui.sym === 'BLIP' && !has(S, 6))) ctx.ui.sym = 'MKT';
+      const sym = ctx.ui.sym;
+      const key = `${ctx.rev}|${S.day}|${S.tick}|${S.phase}|${sym}|${ctx.ui.tf}|${crossX}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      const mon = !!S.life.upgrades.monitor;
+      setHtml(chips, watchIds(ctx).map((id) => {
+        const ch = dayChange(S, id);
+        const k = S.tickers[id];
+        let spark = '';
+        if (mon && k.m1.length > 1) {
+          const vals = k.m1.filter((_, i) => i % 10 === 0).map((b) => b[3]);
+          vals.push(k.px);
+          spark = `<svg class="spark" viewBox="0 0 60 16" preserveAspectRatio="none"><path d="${sparkPath(vals, 60, 16)}"/></svg>`;
+        }
+        const own = qtyOf(S, id) ? '<i class="dot"></i>' : '';
+        return `<button class="chip ${id === sym ? 'on' : ''} ${dir(ch)}" data-act="sym:${id}">
+          <b>${id}${own}</b><span class="num">${usd(k.px)}</span><span class="num chg">${pct(ch)}</span>${spark}</button>`;
+      }).join(''));
+
+      const c = TICKERS[sym];
+      const k = S.tickers[sym];
+      const ch = dayChange(S, sym);
+      const e = earningsIn(S, sym);
+      const earn = e < 0 ? '' : e === 0 ? '<span class="pill amber">Earnings today</span>' : `<span class="pill">Earnings in ${e} trading day${e === 1 ? '' : 's'}</span>`;
+      setHtml(head, `
+        <div class="m-name"><b>${esc(c.name)}</b> <span class="muted">${sym} · ${esc(c.sector)}</span></div>
+        <div class="m-price"><span class="num big-price">${usd(k.px)}</span>
+          <span class="num ${dir(ch)}">${signed(k.px - k.pc)} (${pct(ch)})</span></div>
+        ${earn ? `<div class="m-meta">${earn}</div>` : ''}`);
+      const tfs = /** @type {const} */ (['1m', '5m', '1D']);
+      setHtml(tfEl, tfs.map((t) => `<button data-act="tf:${t}" class="${ctx.ui.tf === t ? 'on' : ''}">${t}</button>`).join(''));
+
+      drawChart(cv, S, sym, ctx.ui.tf, crossX);
+
+      const q = qtyOf(S, sym);
+      if (q) {
+        const u = unrealized(S, sym);
+        setHtml(posEl, `<span>${q > 0 ? 'You own' : 'Short'} <b class="num">${Math.abs(q)}</b> @ <span class="num">${usd(avgCost(S, sym))}</span></span>
+          <span class="num ${dir(u)}">${signed(u)}</span>`);
+      } else setHtml(posEl, '<span class="muted">No position</span>');
+
+      const qn = ctx.ui.qty;
+      const qq = quote(S, sym);
+      const sellQty = q > 0 && !S.marginOn ? Math.min(qn, q) : qn;
+      const ac = access(S);
+      const live = S.phase === 'market' && ac.mode !== 'no';
+      setHtml(buyEl, `Buy ${qn}<small class="num">${usd(qn * qq.ask)}</small>`);
+      setHtml(sellEl, q <= 0 && !S.marginOn ? 'Sell<small>Nothing to sell</small>'
+        : `Sell ${sellQty}${q > 0 && sellQty === q ? ' (all)' : ''}<small class="num">${usd(sellQty * qq.bid)}</small>`);
+      buyEl.toggleAttribute('disabled', !live);
+      sellEl.toggleAttribute('disabled', !live || (q <= 0 && !S.marginOn));
+      const note = S.phase === 'morning' ? 'Market opens at 9:30. You can set a limit or stop order now.'
+        : S.phase !== 'market' ? 'Market closed.'
+        : ac.mode === 'sneak' ? `At work: each trade has a ${Math.round(T.SNEAK_RISK * 100)}% chance your boss notices.`
+        : ac.mode === 'no' ? ac.why : '';
+      setHtml(noteEl, note);
+      noteEl.className = `note center ${ac.mode === 'sneak' ? 'warn' : ''}`;
+      if (document.activeElement !== qtyIn && qtyIn.value !== String(qn)) qtyIn.value = String(qn);
+
+      const items = visibleNews(S).filter((n) => n.sym === sym || n.sym === null).slice(0, 4);
+      setHtml(newsEl, items.length
+        ? items.map((n) => `<div class="nrow"><span class="ntime">${n.day === S.day ? (n.vis < 0 ? 'Pre' : tickTime(n.tick)) : 'Earlier'}</span><span>${esc(n.text)}${newsHint(S, n)}</span></div>`).join('')
+        : '<div class="muted small">No news for this stock yet.</div>');
+    },
+  };
+}
