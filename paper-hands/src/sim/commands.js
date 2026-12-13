@@ -6,6 +6,7 @@ import { execute, bracketLegs } from './orders.js';
 import { equity, maintenance, shortMV, netWorth, futMargin } from './portfolio.js';
 import { skillLevel, buyNode, respec, cpi, cpx } from './progression.js';
 import { handoff } from './family.js';
+import { adoptCat, nameCat, petCat } from './cat.js';
 import { reBuy, reSell, reRaise, reRefi, lotBuy, buildStart, chainBuy, chainStaff, chainAct, officeMove } from './empire.js';
 import { goPublic, setStrategy, tender, takePrivate, merge, fundStart, fundMove, hire, fire, allocate } from './capital.js';
 import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd, vacation, luxury, gear, donate } from './life.js';
@@ -47,7 +48,7 @@ import { allIn, hedge } from './plays.js';
  *  | {type:'opt', act:'sell', id:number, qty:number}
  *  | {type:'node', id:string} | {type:'respec'}
  *  | {type:'seen'} | {type:'gear', kind:'rig'|'feed', lv:number} | {type:'lux', act:'buy'|'sell', id:string}
- *  | {type:'vacation', id:string} | {type:'donate', amt:number} | {type:'handoff', kid:number} | {type:'office', tier:number}
+ *  | {type:'vacation', id:string} | {type:'donate', amt:number} | {type:'handoff', kid:number} | {type:'office', tier:number} | {type:'cat', act:string, name?:string}
  *  | {type:'re', act:string, i?:any, id?:any, pct?:any, loan?:boolean} | {type:'chain', act:any, id:string, i?:any}
  *  | {type:'stake', act:string, sym:string, strat?:any, other?:any, i?:any} | {type:'fund', act:string, name?:any, amt?:any, id?:any, pct?:any} | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
  */
@@ -193,6 +194,12 @@ function run(s, c) {
       return 'Unknown';
     }
     case 'office': return officeMove(s, c.tier);
+    case 'cat': {
+      if (c.act === 'adopt') return adoptCat(s, false);
+      if (c.act === 'name') return nameCat(s, c.name);
+      if (c.act === 'pet' || c.act === 'shoo') return petCat(s);
+      return 'Unknown';
+    }
     case 'handoff': return s.phase === 'evening' ? handoff(s, c.kid) : 'Hand off in the evening';
 
     case 'food': {

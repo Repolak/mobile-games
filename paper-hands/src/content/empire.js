@@ -60,6 +60,9 @@ export const STYLES = {
 };
 export const STYLE_IDS = Object.keys(STYLES);
 
+export const CAT_NAMES = ['Ticker', 'Margin', 'Dividend', 'Bagel', 'Mochi', 'Pixel'];
+export const CAT_COATS = ['orange', 'black', 'grey', 'calico', 'tuxedo', 'white'];
+
 export const SURNAMES = ['Vance', 'Okafor', 'Lindqvist', 'Moreau', 'Tanaka', 'Reyes', 'Novak', 'Haddad', 'Kowalski', 'Mensah', 'Sato', 'Brennan', 'Iyer', 'Costa', 'Dubois', 'Fischer', 'Nakamura', 'Quinlan', 'Rossi', 'Abara'];
 
 /** Stake thresholds (§14.4). */
@@ -88,6 +91,15 @@ export const EMPIRE_EVENTS = [
     choices: [{ label: 'Back management', fx: {}, act: 'eBoardBack' }, { label: 'Push for a bigger dividend', fx: {}, act: 'eBoardDiv' }] },
   { id: 'e_flip', w: 0, text: 'A buyer offers {amt} for your whole stake in {name}.',
     choices: [{ label: 'Sell', fx: { mood: 6 }, act: 'eFlip' }, { label: 'Keep it', fx: {} }] },
+  { id: 'c_stray', w: 0, text: 'A stray cat is sitting outside your office window, looking in.',
+    choices: [{ label: 'Let it in (adopt)', fx: { mood: 6 }, act: 'cAdopt' }, { label: 'Not now', fx: {} }] },
+  { id: 'c_vet', w: 0, text: '{name} needs the vet: {amt}.', choices: [{ label: 'Pay it', fx: { stress: 2 }, act: 'cVet' }] },
+  { id: 'c_gift', w: 0, text: '{name} brings you a gift: a very dead mouse, on your keyboard.',
+    choices: [{ label: 'Thank you, I guess', fx: { mood: 3 } }, { label: 'Gross!', fx: { mood: -2, stress: 1 } }] },
+  { id: 'c_mascot', w: 0, text: 'Clients love {name}. Make the cat your fund\'s mascot?',
+    choices: [{ label: 'Yes (reputation +1)', fx: { mood: 4 }, act: 'cMascot' }, { label: 'No', fx: {} }] },
+  { id: 'c_bye', w: 0, text: '{name} has grown old and slips away in a sunny spot by the window. Good cat.',
+    choices: [{ label: 'Goodbye, {name}', fx: { mood: -10 }, act: 'cBye' }] },
   { id: 'e_fundname', w: 0, text: 'Your fund is open. Clients will judge you by your 13-week return against the index.',
     choices: [{ label: "Let's go", fx: { mood: 8 } }] },
 ];

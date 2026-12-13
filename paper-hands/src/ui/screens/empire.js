@@ -54,6 +54,12 @@ export function empireTap(a, v, w, ctx, root) {
       D({ type: 'fund', act: 'start', name: el ? el.value : '', amt: n });
       return true;
     }
+    case 'catadopt': D({ type: 'cat', act: 'adopt' }); return true;
+    case 'catname': {
+      const el = /** @type {HTMLInputElement|null} */ (root.querySelector('#catname'));
+      D({ type: 'cat', act: 'name', name: el ? el.value : '' });
+      return true;
+    }
     case 'fmove': D({ type: 'fund', act: 'move', amt: v === 'out' ? -fundStake(S) : n }); return true;
     case 'fhire': D({ type: 'fund', act: 'hire', id: n }); return true;
     case 'ffire': ctx.confirm('Fire this trader?', () => D({ type: 'fund', act: 'fire', id: n })); return true;
@@ -69,9 +75,13 @@ export function empireTap(a, v, w, ctx, root) {
 /** @param {State} S @param {string} sub */
 export function empireHtml(S, sub) {
   const s = EMP_SUBS.includes(/** @type {any} */ (sub)) ? sub : 'office';
-  const tabs = `<div class="seg subtabs">${EMP_SUBS.map((x) => `<button data-act="esub:${x}" class="${s === x ? 'on' : ''}">${EMP_NAME[x]}</button>`).join('')}</div>`;
-  const body = s === 'office' ? office(S) : s === 'estate' ? estate(S) : s === 'chains' ? chains(S) : s === 'stakes' ? stakes(S) : fund(S);
-  return tabs + body;
+  return s === 'office' ? office(S) : s === 'estate' ? estate(S) : s === 'chains' ? chains(S) : s === 'stakes' ? stakes(S) : fund(S);
+}
+
+/** The Empire sub-tabs (drawn above the office scene). @param {string} sub */
+export function empireTabs(sub) {
+  const s = EMP_SUBS.includes(/** @type {any} */ (sub)) ? sub : 'office';
+  return `<div class="seg subtabs">${EMP_SUBS.map((x) => `<button data-act="esub:${x}" class="${s === x ? 'on' : ''}">${EMP_NAME[x]}</button>`).join('')}</div>`;
 }
 
 /** @param {State} S */
@@ -88,7 +98,13 @@ function office(S) {
       <p class="small muted">${o.seats ? `${o.seats} trader desks` : 'Just you'}${o.tier === 6 ? ' · free if you own a tower' : ''}</p>
       <button class="ghost" data-act="office:${o.tier}" ${here || why || cost > S.bank ? 'disabled' : ''}>${here ? 'You are here' : why || 'Move'}</button></div>`;
   }).join('');
-  return `<div class="panel"><div class="row"><b>${esc(cur.name)}</b><span class="num">${usdShort(empireValue(S))}</span></div>
+  const c = S.cat;
+  const cat = c ? `<div class="panel"><div class="row"><b>${esc(c.name)}</b><span class="small muted">${esc(c.coat)} cat${c.mascot ? ' · fund mascot' : ''}</span></div>
+      <p class="small muted">Tap ${esc(c.name)} in the picture to pet (stress −2, once an hour). Lowers stress a little every day.</p>
+      <div class="field"><input id="catname" maxlength="14" value="${esc(c.name)}"></div><button class="ghost" data-act="catname">Rename</button></div>`
+    : e.office >= 2 ? `<div class="panel"><b>Office cat</b><p class="small muted">A cat keeps you calm (stress −1 a day) and your traders loyal. Food ${usdShort(cpx(S, 6000))}/mo.</p>
+      <button class="ghost" data-act="catadopt" ${S.phase === 'evening' && S.day % 7 >= 5 ? '' : 'disabled'}>${S.day % 7 >= 5 ? `Adopt one (${usdShort(cpx(S, 15000))})` : 'Adopt on a weekend'}</button></div>` : '';
+  return `${cat}<div class="panel"><div class="row"><b>${esc(cur.name)}</b><span class="num">${usdShort(empireValue(S))}</span></div>
     <p class="small muted">Empire value: buildings, land, chains, private companies and your fund stake. Office rent ${usdShort(officeRent(S))}/mo · ${seats(S)} desks.</p></div>
     <h3>Offices</h3><div class="list">${rows}</div>`;
 }

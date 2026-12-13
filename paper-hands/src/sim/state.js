@@ -11,7 +11,7 @@ import { TEAMS } from '../content/social.js';
 import { newFamily, applyPerks } from './family.js';
 import { newEmpire, refreshListings } from './empire.js';
 
-export const SCHEMA = 16;
+export const SCHEMA = 17;
 
 /**
  * @typedef {Object} TickerState
@@ -176,6 +176,7 @@ export const SCHEMA = 16;
  * @property {number} slots
  * @property {{id:string, sym:string|null, amt?:number, kid?:number, name?:string, ref?:string}|null} pendingEvent
  * @property {{id:string, sym:string|null, amt:number, kid:number, name:string, ref:string}[]} queue family and empire events waiting their turn
+ * @property {import('./cat.js').Cat|null} cat the office cat (M9)
  * @property {import('./empire.js').Empire} empire buildings, chains, stakes, fund, office (DESIGN §14)
  * @property {import('./family.js').Family} family parents, sibling, kids (DESIGN §12)
  * @property {import('./family.js').Dynasty} dynasty generation, birth day, peak net worth, traits
@@ -184,7 +185,7 @@ export const SCHEMA = 16;
  * @property {Today} today
  * @property {Object|null} summary
  * @property {{t:string, text:string}[]} msgs
- * @property {{reason:string, day:number, net:number}|null} over
+ * @property {{reason:string, day:number, net:number, lp?:number, gen?:number, peak?:number, dreams?:number, age?:number, cats?:string[]}|null} over
  * @property {number[]} history net worth at each day's end
  * @property {Record<string, boolean>} certs finished courses
  * @property {{course:string|null, done:number}} edu
@@ -267,11 +268,12 @@ export function newGame(seed, perks = {}) {
     alerts: [],
     ...lifeExtras(),
   };
-  s.dynasty = { gen: 1, born: -T.START_AGE * 365, peak: 0, traits: [], inherit: 0 };
+  s.dynasty = { gen: 1, born: -T.START_AGE * 365, peak: 0, traits: [], inherit: 0, cats: [] };
   s.family = newFamily(s);
   s.queue = [];
   s.risk = { insolvent: 0, wipe: -1, misses: [] };
   s.empire = newEmpire();
+  s.cat = null;
   for (const id of TICKER_IDS) s.tickers[id] = initTicker(s.defs[id]);
   pregenHistory(s, T.HISTORY_DAYS);
   // Meme coins start the game hyped (history cools everything down).
@@ -353,6 +355,8 @@ const MIGRATIONS = {
     s.queue.forEach((/** @type {any} */ q) => { q.name = q.name || ''; q.ref = q.ref || ''; });
     refreshListings(s);
   },
+  /** 16 → 17: office cat (M9). */
+  16: (/** @type {any} */ s) => { s.cat = null; s.dynasty.cats = s.dynasty.cats || []; s.rng.empire = s.rng.empire || makeRng(s.seed ?? 1, 4); },
 };
 
 /** Oldest save this build can load. v1 saves (schema < 10) start a fresh run (DESIGN §18.1). */

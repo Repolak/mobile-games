@@ -229,7 +229,7 @@ function legacyHtml(page, setPage) {
   }).join('');
   const pages = Math.max(1, Math.ceil(g.hall.length / HALL_PER_PAGE));
   if (page >= pages) { page = pages - 1; setPage(page); }
-  const hall = g.hall.slice(page * HALL_PER_PAGE, (page + 1) * HALL_PER_PAGE).map((h, i) => `<div class="lrow"><span><b>#${page * HALL_PER_PAGE + i + 1}</b> ${usd(h.peak)} peak<br><span class="small muted">${h.gen} gen · ${h.dreams} dreams · age ${h.age} · ${esc((/** @type {any} */ (ENDINGS))[h.reason] || h.reason)}</span></span><span class="num amber">+${h.lp}</span></div>`).join('');
+  const hall = g.hall.slice(page * HALL_PER_PAGE, (page + 1) * HALL_PER_PAGE).map((h, i) => `<div class="lrow"><span><b>#${page * HALL_PER_PAGE + i + 1}</b> ${usd(h.peak)} peak<br><span class="small muted">${h.gen} gen · ${h.dreams} dreams · age ${h.age} · ${esc((/** @type {any} */ (ENDINGS))[h.reason] || h.reason)}${h.cats && h.cats.length ? ` · 🐈 ${esc(h.cats.join(', '))}` : ''}</span></span><span class="num amber">+${h.lp}</span></div>`).join('');
   const queued = Object.values(g.next).some((n) => n > 0);
   return `<div class="me-legacy">
     <div class="row"><b>Legacy points</b><b class="num amber">${g.lp}</b></div>

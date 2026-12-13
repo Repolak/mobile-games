@@ -12,17 +12,23 @@ import { dateOf } from '../../sim/clock.js';
 import { usd, usdShort, esc } from '../fmt.js';
 import { onTap, setHtml, bar } from '../dom.js';
 import { isMuted, setMuted } from '../sound.js';
+import { sceneView } from '../scenes/view.js';
 
 /** @typedef {import('../app.js').Ctx} Ctx */
 
 export function lifeScreen() {
   /** @type {HTMLElement} */ let root;
+  /** @type {HTMLElement} */ let body;
+  const scene = sceneView('home');
   let lastKey = '';
   return {
     /** @param {HTMLElement} r @param {Ctx} ctx */
     mount(r, ctx) {
       root = r;
       lastKey = '';
+      body = document.createElement('div');
+      root.replaceChildren(scene.el, body);
+      scene.attach(ctx);
       onTap(root, (act) => {
         const [a, v] = act.split(':');
         if (a === 'act') ctx.dispatch({ type: 'action', id: v });
@@ -46,10 +52,11 @@ export function lifeScreen() {
         }
       });
     },
-    unmount() {},
+    unmount() { scene.stop(); },
     /** @param {Ctx} ctx */
     update(ctx) {
       const S = ctx.S;
+      scene.attach(ctx);
       const key = `${ctx.rev}|${S.day}|${S.phase}|${Math.round(S.life.energy)}|${isMuted()}`;
       if (key === lastKey) return;
       lastKey = key;
@@ -128,7 +135,7 @@ export function lifeScreen() {
 
       const settings = `<div class="panel row"><button data-act="sound">${isMuted() ? 'Sound: off' : 'Sound: on'}</button><button data-act="new">New game</button></div>`;
 
-      setHtml(root, upcomingHtml(S) + tonight + stats + familyHtml(S) + debt + home + food + shop + settings);
+      setHtml(body, upcomingHtml(S) + tonight + stats + familyHtml(S) + debt + home + food + shop + settings);
     },
   };
 }

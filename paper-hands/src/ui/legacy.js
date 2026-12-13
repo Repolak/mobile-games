@@ -8,7 +8,7 @@ import { PERKS } from '../content/family.js';
 const KEY = 'ph.legacy.v1';
 
 /**
- * @typedef {{lp:number, next:Record<string, number>, hall:{gen:number, peak:number, net:number, reason:string, dreams:number, age:number, lp:number, day:number}[], banked:string[]}} Legacy
+ * @typedef {{lp:number, next:Record<string, number>, hall:{gen:number, peak:number, net:number, reason:string, dreams:number, age:number, lp:number, day:number, cats?:string[]}[], banked:string[]}} Legacy
  */
 
 /** @returns {Legacy} */
@@ -34,7 +34,7 @@ export function bankRun(S) {
   if (g.banked.includes(id)) return;
   g.banked = [...g.banked.slice(-49), id];
   g.lp += o.lp;
-  g.hall.push({ gen: o.gen || 1, peak: o.peak || o.net, net: o.net, reason: o.reason, dreams: o.dreams || 0, age: o.age || 0, lp: o.lp, day: o.day });
+  g.hall.push({ gen: o.gen || 1, peak: o.peak || o.net, net: o.net, reason: o.reason, dreams: o.dreams || 0, age: o.age || 0, lp: o.lp, day: o.day, cats: o.cats || [] });
   g.hall.sort((a, b) => b.peak - a.peak);
   g.hall = g.hall.slice(0, 50);
   writeLegacy(g);

@@ -22,6 +22,7 @@ import { monthly, creditAdd } from './finance.js';
 import { playWeek, habitDecay } from './gamble.js';
 import { nightly, monthlyPartner, partnerSup } from './people.js';
 import { empireDay, empireWeek, empireMonth } from './empire.js';
+import { catTick, catDay, catWeek, catMonth } from './cat.js';
 import { stakesClose, stakesQuarter, privatesMonth, fundClose, fundWeek, fundMonth } from './capital.js';
 import { familyDay, familyMonth, rentRescue, riskCheck, missedRent, legacyPoints, ageOf, kidAge, handoff, traitMult } from './family.js';
 
@@ -58,7 +59,7 @@ export function endRun(s, reason) {
   s.dynasty.peak = Math.max(s.dynasty.peak, net);
   s.over = {
     reason, day: s.day, net, lp: legacyPoints(s, reason), gen: s.dynasty.gen, peak: s.dynasty.peak,
-    dreams: Object.keys(s.prog.dreams).length, age: ageOf(s),
+    dreams: Object.keys(s.prog.dreams).length, age: ageOf(s), cats: [...(s.dynasty.cats || []), ...(s.cat ? [s.cat.name] : [])],
   };
   s.phase = 'over';
   s.orders = [];
@@ -72,6 +73,7 @@ export function beginDay(s) {
   s.transfers = [];
   familyDay(s);
   empireDay(s);
+  catDay(s);
   s.today = {
     startNet: netWorth(s), eq0: equity(s), xferOut: 0, pnl: 0, bills: [], income: [], trades: 0, realized: 0, gamble: 0,
     stats0: statSnap(s), notes: [], xp: 0,
@@ -91,7 +93,7 @@ export function beginDay(s) {
     handoff(s, heir.i, true);
   }
   if (j && d.weekday === 5 && Math.floor(s.day / 7) % 2 === 1) payday(s);
-  if (d.weekday === 5) { playWeek(s); empireWeek(s); fundWeek(s); }
+  if (d.weekday === 5) { playWeek(s); empireWeek(s); fundWeek(s); catWeek(s); }
 
   if (d.dom === 1) {
     worldMonth(s);
@@ -115,6 +117,7 @@ export function beginDay(s) {
     monthlyPartner(s);
     familyMonth(s);
     empireMonth(s);
+    catMonth(s);
     privatesMonth(s);
     fundMonth(s);
     if (d.month % 3 === 0) stakesQuarter(s);
@@ -192,6 +195,7 @@ export function advanceTick(s) {
   marketTick(s);
   checkOrders(s);
   marginCheck(s);
+  catTick(s);
   s.tick++;
   if (s.tick >= T.MARKET_TICKS) closeMarket(s);
 }

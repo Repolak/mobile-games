@@ -1172,3 +1172,7 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M8: private companies pay 8% of value a year and grow ~5%/yr; merging needs control of both; a controlled company going bust costs reputation 15 | §14.4 |
 | 2026-12-13 | M8: fund units are floats (shares of the fund), AUM and every payout stay int cents | Money is int cents |
 | 2026-12-13 | M8: the big-trade push applies to regular company stocks only (not pennies, coins, index, futures), both ways (sells push down), and a big fill pays the average of the price before and after its own push | Stops self-pumping; keeps penny swings |
+| 2026-12-13 | M9: saves go to schema 17 (`cat`, `dynasty.cats`, `rng.empire`). Empire, chains, fund and cat rolls use their own `empire` random stream so they never shift life events | Old seeds keep their stories |
+| 2026-12-13 | M9: sprites use role letters (S skin, H hair, C shirt, P pants, B/X coat, E eyes) on top of the 32-color palette, so one person sprite serves everyone | Less sprite data |
+| 2026-12-13 | M9: a cat on the keyboard slows time to 1× and shows a big "lift the cat" button (4 ticks ≈ 3 s); miss it and one share trades | §16.4 "3 s to tap" at any speed |
+| 2026-12-13 | M9: scenes scale by whole numbers (2× on a 375 px phone, 3× from 384 px); the office scene shows on Empire → Office, the home scene on top of Life | M9b moves them into the new frame |

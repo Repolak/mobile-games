@@ -33,6 +33,7 @@ import { execute } from './orders.js';
  * @property {number} peak highest net worth (cents)
  * @property {string[]} traits your traits (heirs carry their childhood traits)
  * @property {number} inherit net worth you started with as an heir
+ * @property {string[]} [cats] office cats that lived out their years
  */
 
 /** @param {State} s */

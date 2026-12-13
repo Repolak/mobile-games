@@ -7,6 +7,7 @@ import { FAMILY_EVENTS, KID_EVENTS } from '../content/family.js';
 import { EMPIRE_EVENTS } from '../content/empire.js';
 import { buildAct } from './empire.js';
 import { capitalAct } from './capital.js';
+import { catAct } from './cat.js';
 import { famText, familyAct, kidTrait } from './family.js';
 import { cpx } from './progression.js';
 import { fmtUsd } from './life.js';
@@ -15,6 +16,7 @@ import { applyFx, scheduleTip, randomStock, nameOf, msg } from './life.js';
 /** @typedef {import('./state.js').State} State */
 
 const BUILD_ACTS = new Set(['eOverrun', 'eDelay', 'ePermitPay', 'ePermitWait', 'ePermitFavor']);
+const CAT_ACTS = new Set(['cAdopt', 'cVet', 'cMascot', 'cBye']);
 const CAPITAL_ACTS = new Set(['eBoardBack', 'eBoardDiv', 'eFlip', 'eKeep', 'eLetGo', 'eSnub']);
 
 /** @param {string} id */
@@ -70,6 +72,7 @@ export function chooseEvent(s, choice) {
   if (c.act) {
     if (BUILD_ACTS.has(c.act)) buildAct(s, c.act, ev);
     else if (CAPITAL_ACTS.has(c.act)) capitalAct(s, c.act, ev);
+    else if (CAT_ACTS.has(c.act)) catAct(s, c.act, ev);
     else familyAct(s, c.act, ev);
   }
   if (c.trait && ev.kid >= 0) kidTrait(s, ev.kid, c.trait[0], c.trait[1]);

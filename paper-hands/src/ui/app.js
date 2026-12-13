@@ -143,6 +143,20 @@ export function start() {
     write(BEST_KEY, JSON.stringify(best.slice(0, 5)));
   }
 
+  // ---------- cat on the keyboard ----------
+  const shooEl = document.createElement('button');
+  shooEl.className = 'shoo';
+  shooEl.hidden = true;
+  document.body.appendChild(shooEl);
+  shooEl.addEventListener('pointerup', () => { ctx.dispatch({ type: 'cat', act: 'shoo' }); blip('good'); });
+  function renderShoo() {
+    const c = ctx.S.cat;
+    const on = !!c && c.keys >= 0 && ctx.S.phase === 'market';
+    if (shooEl.hidden === !on) return;
+    shooEl.hidden = !on;
+    if (on && c) shooEl.textContent = `🐈 Lift ${c.name} off the keyboard!`;
+  }
+
   // ---------- toasts ----------
   const toastsEl = $('toasts');
   /** @param {string} text @param {string} [kind] */
@@ -432,7 +446,8 @@ export function start() {
     const S = ctx.S;
     const blocked = !!wantedModal() || document.hidden;
     if (S.phase === 'market' && !ui.paused && !blocked) {
-      acc += dt * TPS[ui.speed];
+      // A cat on the keyboard slows time to 1× so you have ~3 s to shoo it.
+      acc += dt * TPS[S.cat && S.cat.keys >= 0 ? 0 : ui.speed];
       let n = Math.floor(acc);
       acc -= n;
       if (n > 0) {
@@ -454,6 +469,7 @@ export function start() {
 
     renderHud();
     renderPhaseBar();
+    renderShoo();
     if (cur) cur.update(ctx);
     if (ui.sheet) updateTrade(ctx);
     if (optionsOpen()) updateOptions(ctx);

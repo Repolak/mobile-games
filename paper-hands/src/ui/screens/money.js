@@ -2,7 +2,8 @@
 /** Money tab: bank, savings, credit, loans, car, homes, empire. */
 import { T } from '../../sim/tuning.js';
 import { CARS, PROPERTIES, carName } from '../../content/assets.js';
-import { empireHtml, empireTap } from './empire.js';
+import { empireHtml, empireTap, empireTabs } from './empire.js';
+import { sceneView } from '../scenes/view.js';
 import { empireFlow } from '../../sim/empire.js';
 import { cpx } from '../../sim/progression.js';
 import { FEEDS } from '../../content/life.js';
@@ -24,12 +25,19 @@ const SUB_NAME = { bank: 'Bank', car: 'Car', homes: 'Homes', biz: 'Empire' };
 
 export function moneyScreen() {
   /** @type {HTMLElement} */ let root;
+  /** @type {HTMLElement} */ let top;
+  /** @type {HTMLElement} */ let body;
+  const scene = sceneView('office');
   let lastKey = '';
   return {
     /** @param {HTMLElement} r @param {Ctx} ctx */
     mount(r, ctx) {
       root = r;
       lastKey = '';
+      top = document.createElement('div');
+      body = document.createElement('div');
+      root.replaceChildren(top, scene.el, body);
+      scene.attach(ctx);
       onTap(root, (act) => {
         const [a, v, w] = act.split(':');
         const S = ctx.S;
@@ -53,17 +61,21 @@ export function moneyScreen() {
         lastKey = '';
       });
     },
-    unmount() {},
+    unmount() { scene.stop(); },
     /** @param {Ctx} ctx */
     update(ctx) {
       const S = ctx.S;
+      scene.attach(ctx);
       const sub = SUBS.includes(/** @type {any} */ (ctx.ui.money)) ? ctx.ui.money : 'bank';
       const key = `${ctx.rev}|${S.day}|${S.phase}|${sub}|${ctx.ui.emp}`;
       if (key === lastKey) return;
       lastKey = key;
       const tabs = `<div class="seg subtabs">${SUBS.map((x) => `<button data-act="sub:${x}" class="${sub === x ? 'on' : ''}">${SUB_NAME[x]}</button>`).join('')}</div>`;
-      const body = sub === 'bank' ? bank(S) : sub === 'car' ? car(S) : sub === 'homes' ? homes(S) : empireHtml(S, ctx.ui.emp);
-      setHtml(root, tabs + body);
+      const html = sub === 'bank' ? bank(S) : sub === 'car' ? car(S) : sub === 'homes' ? homes(S) : empireHtml(S, ctx.ui.emp);
+      const office = sub === 'biz' && (ctx.ui.emp || 'office') === 'office';
+      scene.el.hidden = !office;
+      setHtml(top, tabs + (sub === 'biz' ? empireTabs(ctx.ui.emp) : ''));
+      setHtml(body, html);
     },
   };
 }

@@ -17,6 +17,7 @@ import { listTicker, delist, tickerFor } from './corporate.js';
 import { queue } from './family.js';
 import { chainDef, chainProfit } from './empire.js';
 import { netWorth } from './portfolio.js';
+import { catLoyal } from './cat.js';
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {{sym:string, disclosed:boolean, board:boolean, control:boolean, strategy:string, setQ:number, g0:number, div0:number, rnd:boolean}} Stake */
@@ -441,7 +442,7 @@ export function fundMonth(s) {
   const f = s.empire.fund;
   if (!f) return;
   const rs = s.rng.empire;
-  const loyal = s.nodes.CH13 ? 0.5 : 1;
+  const loyal = (s.nodes.CH13 ? 0.5 : 1) * catLoyal(s);
   for (const t of [...f.traders]) {
     payBill(s, Math.round(t.pay / 12 + Math.max(0, t.monthPnl) * 0.1), `${t.name}: pay`);
     t.green = t.monthPnl > 0 ? t.green + 1 : 0;
