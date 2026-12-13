@@ -398,7 +398,9 @@ export function start() {
   let saveTimer = 0;
   /** @param {number} now */
   function frame(now) {
-    const dt = Math.min(0.25, (now - last) / 1000);
+    // A gap over half a second means the app was in the background (iOS throttles or freezes it): no catch-up.
+    const gap = (now - last) / 1000;
+    const dt = gap > 0.5 ? 0 : gap;
     last = now;
     const S = ctx.S;
     const blocked = !!wantedModal() || document.hidden;
@@ -432,8 +434,23 @@ export function start() {
     requestAnimationFrame(frame);
   }
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
-  window.addEventListener('pagehide', saveGame);
+  let awayToast = false;
+  /** Leaving the app pauses the market so no time passes while you're away. */
+  function awayPause() {
+    if (ctx.S.phase === 'market' && !ui.paused) { ui.paused = true; awayToast = true; }
+    saveGame();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) awayPause();
+    else if (awayToast) { awayToast = false; toast('Paused while you were away. Tap ▶ to resume.'); }
+    last = performance.now();
+  });
+  window.addEventListener('pagehide', awayPause);
+  window.addEventListener('blur', awayPause);
+  window.addEventListener('focus', () => {
+    if (awayToast && !document.hidden) { awayToast = false; toast('Paused while you were away. Tap ▶ to resume.'); }
+    last = performance.now();
+  });
   document.addEventListener('pointerdown', unlockAudio, { once: true });
   // iOS Safari only shows :active press states when a touch listener exists.
   document.addEventListener('touchstart', () => {}, { passive: true });

@@ -37,6 +37,17 @@ Web games that run in Safari on iPhone (Share → Add to Home Screen). No App St
 Careers give steady wealth; skilled trading has the higher ceiling. Owner choice (2026-12-13): never nerf jobs to balance; give trading bigger swings instead (no income tax).
 Index fund: ~9% a year. Intraday mean reversion is the edge a skilled player can find; chasing pumps loses.
 
+## paper-hands design direction (owner, 2026-12-13)
+
+**v2 design: `paper-hands/docs/DESIGN.md` (full detail, decisions log in §0). It overrides the bullets below where they differ.**
+
+- Fantasy: rags to riches. Broke 22-year-old gets rich; trading is the fast lane, life is the stakes.
+- Run: endless. No 5-year end; a ladder of dreams and milestones keeps you climbing. Going broke still ends a run.
+- Money buys all four: trading power (news speed, screens, leverage, tips), status you can see (homes, cars, a room that changes), people (partner, family, friends react to your wealth), an empire (businesses, real estate, your own fund or firm).
+- Day length: about 3 minutes on a phone.
+- Trading swings: arcade size (~5–8% typical day on regular stocks, news days 20–40%). Unlock levels stay as is (pennies skill 1, options 3, margin 4).
+- Never nerf jobs to balance; make trading swing bigger instead.
+
 ## Life systems (schema 2, 2026-12-13)
 
 - Careers (`content/careers.js`, `sim/career.js`): 6 paths. Hours decide trading access: day (lunch only), remote (low boss risk), night/evening shifts (trade all day, 1 evening slot). Promotions need performance, 80 work days, and school certificates.

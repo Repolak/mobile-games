@@ -1,5 +1,5 @@
 // Offline support. Network first (so updates show up at once), cache as the fallback.
-const CACHE = 'paper-hands-v3';
+const CACHE = 'paper-hands-v4';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png',
