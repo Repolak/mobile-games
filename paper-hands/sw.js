@@ -1,5 +1,5 @@
 // Offline support. Network first (so updates show up at once), cache as the fallback.
-const CACHE = 'paper-hands-v11';
+const CACHE = 'paper-hands-v12';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png',
@@ -19,7 +19,8 @@ const FILES = [
   'src/content/empire.js',
   'src/ui/screens/empire.js', 'src/content/family.js',
   'src/ui/app.js', 'src/ui/upcoming.js', 'src/ui/optSheet.js', 'src/ui/chart.js', 'src/ui/dom.js', 'src/ui/fmt.js', 'src/ui/sound.js', 'src/ui/tradeSheet.js', 'src/ui/pager.js', 'src/ui/moments.js', 'src/ui/legacy.js',
-  'src/ui/screens/city.js', 'src/ui/screens/money.js', 'src/ui/screens/life.js', 'src/ui/screens/market.js', 'src/ui/screens/news.js', 'src/ui/screens/portfolio.js', 'src/ui/screens/me.js',
+  'src/ui/screens/market.js', 'src/ui/screens/news.js', 'src/ui/screens/me.js',
+  'src/ui/shell.js', 'src/ui/pages/market.js', 'src/ui/pages/money.js', 'src/ui/pages/empire.js', 'src/ui/pages/life.js',
 ];
 
 self.addEventListener('install', (e) => {

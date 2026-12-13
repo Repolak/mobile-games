@@ -1176,3 +1176,9 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M9: sprites use role letters (S skin, H hair, C shirt, P pants, B/X coat, E eyes) on top of the 32-color palette, so one person sprite serves everyone | Less sprite data |
 | 2026-12-13 | M9: a cat on the keyboard slows time to 1× and shows a big "lift the cat" button (4 ticks ≈ 3 s); miss it and one share trades | §16.4 "3 s to tap" at any speed |
 | 2026-12-13 | M9: scenes scale by whole numbers (2× on a 375 px phone, 3× from 384 px); the office scene shows on Empire → Office, the home scene on top of Life | M9b moves them into the new frame |
+| 2026-12-13 | M9b: 5 tabs (Market, Money, Empire, Life, Me), each a row of swipe pages built by one shell (`ui/shell.js`); page lists live in `ui/pages/*.js`. City and Stocks are gone: jobs, school, people and the casino moved to Life; positions, orders and transfers to Money | One layout rule for every tab |
+| 2026-12-13 | M9b: the Empire tab always shows (Office, Listings, Businesses), and later pages appear as you unlock them (Property, Development, Companies, Fund, Traders, Cat) | Office moves and the first business need a door from day one |
+| 2026-12-13 | M9b: paged lists size themselves: the shell renders, then drops or adds rows until the page fits, with a ‹ n/m › footer | Works on any phone height without hand-tuned counts |
+| 2026-12-13 | M9b: short phones (≤ 760 px tall) get a compact HUD and Trade page (no chip sparklines, one-line stock header, smaller buttons) | Buy and Sell stay on screen on an iPhone SE |
+| 2026-12-13 | M9b: Me gains Records (Hall of Fame) and Settings (sound, new game); Legacy keeps the perks | Legacy page overflowed at 667 px |
+| 2026-12-13 | M9b: no pixel font; the system font stays | No font file to ship and test; numbers stay crisp |

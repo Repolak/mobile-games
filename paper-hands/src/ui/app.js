@@ -19,23 +19,20 @@ import { blip, unlockAudio } from './sound.js';
 import { updateTrade, closeTrade } from './tradeSheet.js';
 import { momentHtml } from './moments.js';
 import { updateOptions, closeOptions, optionsOpen } from './optSheet.js';
-import { marketScreen } from './screens/market.js';
-import { portfolioScreen } from './screens/portfolio.js';
-import { lifeScreen } from './screens/life.js';
 import { meScreen } from './screens/me.js';
-import { newsScreen } from './screens/news.js';
-import { moneyScreen } from './screens/money.js';
-import { cityScreen } from './screens/city.js';
+import { tabScreen } from './shell.js';
+import { MARKET_PAGES } from './pages/market.js';
+import { MONEY_PAGES } from './pages/money.js';
+import { EMPIRE_PAGES } from './pages/empire.js';
+import { LIFE_PAGES } from './pages/life.js';
 
 /** @typedef {import('../sim/state.js').State} State */
 /** @typedef {import('../sim/commands.js').Command} Command */
 /**
  * @typedef {Object} UiState
- * @property {'market'|'portfolio'|'money'|'city'|'life'|'me'} tab
+ * @property {'market'|'money'|'empire'|'life'|'me'} tab
  * @property {number} mePage last page on the Me tab
- * @property {'pos'|'news'} pview
- * @property {string} city sub-tab
- * @property {string} money sub-tab
+ * @property {Record<string, string>} pages last page id per tab
  * @property {number} bet casino/sports bet in cents
  * @property {string} sym
  * @property {'1H'|'1D'|'1W'} tf
@@ -56,6 +53,7 @@ import { cityScreen } from './screens/city.js';
  * @property {(c: Command) => {ok:boolean, error?:string}} dispatch
  * @property {(text: string, kind?: string) => void} toast
  * @property {(tab: UiState['tab']) => void} setTab
+ * @property {(tab: string, page?: string) => void} goPage open a tab at a page id
  * @property {(text: string, yes: () => void) => void} confirm
  * @property {() => void} newGame
  * @property {() => void} saveUi
@@ -90,14 +88,19 @@ const freshSeed = () => (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
 export function start() {
   /** @type {UiState} */
   const ui = {
-    tab: 'market', pview: 'pos', city: 'jobs', money: 'bank', emp: 'office', bet: 2000, sym: 'MKT', tf: '1H', ov: { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }, speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false, mePage: 0,
+    tab: 'market', pages: {}, bet: 2000, sym: 'MKT', tf: '1H', ov: { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }, speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false, mePage: 0,
     ...(readJson(UI_KEY) || {}), sheet: null, confirm: null,
   };
   ui.paused = false;
   if (/** @type {any} */ (ui).v !== 3) { ui.tf = '1H'; ui.speed = 0; ui.ov = { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }; }
   if (!(ui.speed >= 0 && ui.speed < TPS.length)) ui.speed = 0;
   if (!(ui.qty >= 1)) ui.qty = 10;
-  if (/** @type {string} */ (ui.tab) === 'news') { ui.tab = 'portfolio'; ui.pview = 'news'; }
+  // Old six-tab layout (M9b): Stocks → Money, City → Life.
+  const oldTab = /** @type {string} */ (ui.tab);
+  if (oldTab === 'news' || oldTab === 'portfolio') ui.tab = 'money';
+  if (oldTab === 'city') ui.tab = 'life';
+  if (!['market', 'money', 'empire', 'life', 'me'].includes(ui.tab)) ui.tab = 'market';
+  if (!ui.pages || typeof ui.pages !== 'object') ui.pages = {};
   if (!(ui.bet >= 100)) ui.bet = 2000;
 
   /** @type {Ctx} */
@@ -116,17 +119,23 @@ export function start() {
     },
     toast,
     setTab(tab) { ui.tab = tab; ctx.saveUi(); mountTab(); },
+    goPage(tab, page) {
+      if (page) ui.pages[tab] = page;
+      if (ui.tab !== tab) ctx.setTab(/** @type {any} */ (tab));
+      else if (cur && cur.goto) cur.goto(page);
+      ctx.saveUi();
+    },
     confirm(text, yes) { ui.confirm = { text, yes }; },
     newGame() {
       saveBest();
       ctx.S = newGame(freshSeed(), takePerks());
-      ui.morningSeen = -1; ui.tab = 'market'; ui.sym = 'MKT';
+      ui.morningSeen = -1; ui.tab = 'market'; ui.pages = {}; ui.sym = 'MKT';
       closeTrade(ctx);
       ctx.rev++;
       saveGame(); ctx.saveUi(); mountTab();
     },
     saveUi() {
-      write(UI_KEY, JSON.stringify({ v: 3, ov: ui.ov, tab: ui.tab, pview: ui.pview, city: ui.city, money: ui.money, emp: ui.emp, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone, mePage: ui.mePage }));
+      write(UI_KEY, JSON.stringify({ v: 3, ov: ui.ov, tab: ui.tab, pages: ui.pages, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone, mePage: ui.mePage }));
     },
   };
   // Local testing only: ?dev exposes the game to the console.
@@ -178,7 +187,10 @@ export function start() {
   }
 
   // ---------- tabs ----------
-  const screens = { market: marketScreen(), portfolio: stocksScreen(), money: moneyScreen(), city: cityScreen(), life: lifeScreen(), me: meScreen() };
+  const screens = {
+    market: tabScreen('market', MARKET_PAGES), money: tabScreen('money', MONEY_PAGES), empire: tabScreen('empire', EMPIRE_PAGES),
+    life: tabScreen('life', LIFE_PAGES), me: meScreen(),
+  };
   /** @type {any} */
   let cur = null;
   const screenEl = $('screen');
@@ -189,8 +201,7 @@ export function start() {
     /** @type {any} */ (screenEl)._h = undefined;
     /** @type {any} */ (screenEl)._tapOff?.abort();
     screenEl.scrollTop = 0;
-    screenEl.classList.toggle('fit', ui.tab === 'market');
-    screenEl.classList.toggle('paged', ui.tab === 'me');
+    screenEl.classList.add('paged');
     cur.mount(screenEl, ctx);
     cur.update(ctx);
     renderTabs();
@@ -198,15 +209,14 @@ export function start() {
   const tabsEl = $('tabs');
   const ICON = {
     market: '<path d="M3 17l5-6 4 4 7-9"/><path d="M3 21h18"/>',
-    portfolio: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/>',
     life: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
     money: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.6-.6-3-1.6M12 6v2M12 16v2"/>',
-    city: '<path d="M3 21V9l6-4v16M9 21V3l12 5v13M3 21h18M13 10h4M13 14h4M13 18h4"/>',
+    empire: '<path d="M3 21V9l6-4v16M9 21V3l12 5v13M3 21h18M13 10h4M13 14h4M13 18h4"/>',
     me: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
   };
-  const TAB_NAME = { market: 'Market', portfolio: 'Stocks', money: 'Money', city: 'City', life: 'Life', me: 'Me' };
+  const TAB_NAME = { market: 'Market', money: 'Money', empire: 'Empire', life: 'Life', me: 'Me' };
   function renderTabs() {
-    setHtml(tabsEl, /** @type {const} */ (['market', 'portfolio', 'money', 'city', 'life', 'me']).map((t) => `
+    setHtml(tabsEl, /** @type {const} */ (['market', 'money', 'empire', 'life', 'me']).map((t) => `
       <button class="tab ${ui.tab === t ? 'on' : ''} ${t === 'me' && ctx.S.prog.points ? 'dot' : ''}" data-act="tab:${t}" aria-label="${t}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[t]}</svg>
         <span>${TAB_NAME[t]}</span></button>`).join(''));
@@ -265,7 +275,7 @@ export function start() {
     else if (a === 'pause') ui.paused = !ui.paused;
     else if (a === 'speed') { ui.speed = Number(v); ui.paused = false; ctx.saveUi(); }
     else if (a === 'skip') skip();
-    else if (a === 'sleep') { if (ui.tab !== 'life') ctx.setTab('life'); ctx.dispatch({ type: 'sleep' }); }
+    else if (a === 'sleep') { ctx.goPage('life', 'tonight'); ctx.dispatch({ type: 'sleep' }); }
     else if (a === 'next') ctx.dispatch({ type: 'nextDay' });
     else if (a === 'new') ctx.newGame();
   });
@@ -291,9 +301,9 @@ export function start() {
   function onPhase(before) {
     const S = ctx.S;
     saveGame();
-    if (S.phase === 'evening' && before === 'market') { closeTrade(ctx); closeOptions(); ctx.setTab('life'); blip('bell'); }
-    if (S.phase === 'market') { ui.paused = false; if (ui.tab !== 'market') ctx.setTab('market'); }
-    if (S.phase === 'morning') { ctx.setTab('market'); }
+    if (S.phase === 'evening' && before === 'market') { closeTrade(ctx); closeOptions(); ctx.goPage('life', 'tonight'); blip('bell'); }
+    if (S.phase === 'market') { ui.paused = false; ctx.goPage('market', 'trade'); }
+    if (S.phase === 'morning') { ctx.goPage('market', 'trade'); }
     if (S.phase === 'over') saveBest();
   }
 
@@ -499,41 +509,7 @@ export function start() {
   document.addEventListener('touchstart', () => {}, { passive: true });
 
   mountTab();
-  if (ctx.S.phase === 'evening' && ui.tab !== 'life') ctx.setTab('life');
+  if (ctx.S.phase === 'evening') ctx.goPage('life', 'tonight');
   requestAnimationFrame(frame);
   return ctx;
-}
-
-/** Stocks tab: positions or the news feed. */
-function stocksScreen() {
-  const pos = portfolioScreen();
-  const news = newsScreen();
-  /** @type {HTMLElement} */ let bodyEl;
-  /** @type {HTMLElement} */ let segEl;
-  /** @type {any} */ let cur = null;
-  /** @param {Ctx} ctx */
-  function pickView(ctx) {
-    const want = ctx.ui.pview === 'news' ? news : pos;
-    if (want === cur) return;
-    if (cur) cur.unmount();
-    cur = want;
-    bodyEl.innerHTML = '';
-    /** @type {any} */ (bodyEl)._h = undefined;
-    cur.mount(bodyEl, ctx);
-    segEl.innerHTML = `<button data-act="pv:pos" class="${ctx.ui.pview !== 'news' ? 'on' : ''}">Portfolio</button><button data-act="pv:news" class="${ctx.ui.pview === 'news' ? 'on' : ''}">News</button>`;
-  }
-  return {
-    /** @param {HTMLElement} root @param {Ctx} ctx */
-    mount(root, ctx) {
-      root.innerHTML = '<div class="seg two subtabs" id="pv-seg"></div><div id="pv-body"></div>';
-      segEl = /** @type {HTMLElement} */ (root.querySelector('#pv-seg'));
-      bodyEl = /** @type {HTMLElement} */ (root.querySelector('#pv-body'));
-      cur = null;
-      onTap(segEl, (act) => { ctx.ui.pview = act === 'pv:news' ? 'news' : 'pos'; ctx.saveUi(); pickView(ctx); cur.update(ctx); });
-      pickView(ctx);
-    },
-    unmount() { if (cur) cur.unmount(); cur = null; },
-    /** @param {Ctx} ctx */
-    update(ctx) { if (cur) cur.update(ctx); },
-  };
 }
