@@ -339,7 +339,7 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
 .me-tree { display: flex; flex-direction: column; gap: 6px; }
 .tgates { display: flex; justify-content: space-between; color: var(--mute); }
 .tgates .on { color: var(--up); }
-.tgrid { position: relative; width: min(100%, 330px, calc(100vh - 445px)); min-width: 180px; aspect-ratio: 1; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 3%; }
+.tgrid { position: relative; width: min(100%, 330px, calc(100vh - 460px)); min-width: 180px; aspect-ratio: 1; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 3%; }
 .tgrid svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .tgrid line { stroke: var(--line); stroke-width: .8; }
 .tgrid line.on { stroke: var(--up); }
@@ -459,3 +459,18 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
 
 .hud-split { justify-content: flex-start; white-space: nowrap; overflow: hidden; }
 .hud-split b { color: var(--ink); font-weight: 600; }
+
+/* ---------- UI simplify (2026-12-13): page views, settings gear, card tags ---------- */
+.vhead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.vhead b { font-size: 15px; }
+.hud-right { display: flex; align-items: center; gap: 8px; }
+.gear { min-height: 32px; min-width: 32px; padding: 0; font-size: 17px; line-height: 1; background: transparent; border: 0; color: var(--mute); }
+.tcard b .tb { font-style: normal; font-size: 10px; font-weight: 700; margin-left: 4px; padding: 0 4px; border-radius: 4px; background: #1b2440; }
+.tb.up { color: var(--up); } .tb.down { color: var(--down); } .tb.amber { color: var(--amber); }
+.tag.world { background: #1d2b22; color: var(--up); }
+.card.stat2 { gap: 3px; padding: 6px 8px; }
+.card.stat2 b { font-size: 15px; }
+.card.stat2 em { font-style: normal; font-size: 11px; }
+.me-tree .seg { margin: 0; }
+.me-tree .seg > button { font-size: 12px; padding: 0 3px; }
+.lrow.link { grid-template-columns: 1fr auto; }

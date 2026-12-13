@@ -15,7 +15,7 @@ import { bankRun, readLegacy, takePerks } from './legacy.js';
 import { fmtDate, tickTime, dateOf } from '../sim/clock.js';
 import { usd, usdShort, signed, dir, esc } from './fmt.js';
 import { $, onTap, setHtml, setText, bar } from './dom.js';
-import { blip, sting, unlockAudio } from './sound.js';
+import { blip, sting, unlockAudio, isMuted, setMuted } from './sound.js';
 import { updateTrade, closeTrade } from './tradeSheet.js';
 import { momentHtml } from './moments.js';
 import { updateOptions, closeOptions, optionsOpen } from './optSheet.js';
@@ -44,6 +44,8 @@ import { LIFE_PAGES } from './pages/life.js';
  * @property {boolean} tutDone
  * @property {{sym:string, side:'buy'|'sell', kind:string, qty:string, price:string, stop?:string, target?:string}|null} sheet
  * @property {{text:string, yes:()=>void}|null} confirm
+ * @property {string} [pendView] page (or "page/view") to show when the next tab mounts; a bare page closes its view
+ * @property {boolean} [settings] the settings card is open
  */
 /**
  * @typedef {Object} Ctx
@@ -120,8 +122,9 @@ export function start() {
     toast,
     setTab(tab) { ui.tab = tab; ctx.saveUi(); mountTab(); },
     goPage(tab, page) {
-      if (page) ui.pages[tab] = page;
-      if (ui.tab !== tab) ctx.setTab(/** @type {any} */ (tab));
+      const base = page ? page.split('/')[0] : '';
+      if (base) ui.pages[tab] = base;
+      if (ui.tab !== tab) { ui.pendView = page || ''; ctx.setTab(/** @type {any} */ (tab)); }
       else if (cur && cur.goto) cur.goto(page);
       ctx.saveUi();
     },
@@ -226,12 +229,13 @@ export function start() {
 
   // ---------- HUD ----------
   $('hud').innerHTML = `
-    <div class="hud-row"><span id="h-date"></span><span id="h-time" class="num"></span></div>
+    <div class="hud-row"><span id="h-date"></span><span class="hud-right"><span id="h-time" class="num"></span><button id="h-gear" class="gear" aria-label="Settings">⚙</button></span></div>
     <div class="hud-row">
       <div class="hud-net"><span class="muted small">Net worth</span> <b id="h-net" class="num"></b> <span id="h-chg" class="num small"></span></div>
       <div id="h-bars" class="hud-bars"></div>
     </div>
     <div class="hud-row hud-split num"><span id="h-split"></span></div>`;
+  $('h-gear').addEventListener('click', () => { ui.settings = true; });
   function renderHud() {
     const S = ctx.S;
     const d = dateOf(S.day);
@@ -281,7 +285,7 @@ export function start() {
     else if (a === 'pause') ui.paused = !ui.paused;
     else if (a === 'speed') { ui.speed = Number(v); ui.paused = false; ctx.saveUi(); }
     else if (a === 'skip') skip();
-    else if (a === 'sleep') { ctx.goPage('life', 'tonight'); ctx.dispatch({ type: 'sleep' }); }
+    else if (a === 'sleep') { ctx.goPage('life', 'home'); ctx.dispatch({ type: 'sleep' }); }
     else if (a === 'next') ctx.dispatch({ type: 'nextDay' });
     else if (a === 'new') ctx.newGame();
   });
@@ -312,7 +316,7 @@ export function start() {
   function onPhase(before) {
     const S = ctx.S;
     saveGame();
-    if (S.phase === 'evening' && before === 'market') { closeTrade(ctx); closeOptions(); ctx.goPage('life', 'tonight'); blip('bell'); }
+    if (S.phase === 'evening' && before === 'market') { closeTrade(ctx); closeOptions(); ctx.goPage('life', 'home'); blip('bell'); }
     if (S.phase === 'market') { ui.paused = false; ctx.goPage('market', 'trade'); }
     if (S.phase === 'morning') { ctx.goPage('market', 'trade'); }
     if (S.phase === 'over') saveBest();
@@ -351,6 +355,7 @@ export function start() {
   function wantedModal() {
     const S = ctx.S;
     if (ui.confirm) return 'confirm';
+    if (ui.settings) return 'settings';
     if (S.phase === 'over') return `over:${S.day}`;
     if (!ui.tutDone) return 'tut';
     if (S.moments.length) return `moment:${S.moments.length}:${S.moments[0].kind}:${S.moments[0].id}`;
@@ -386,6 +391,10 @@ export function start() {
     else if (a === 'yes') { const c = ui.confirm; ui.confirm = null; if (c) c.yes(); }
     else if (a === 'no') ui.confirm = null;
     else if (a === 'new') ctx.newGame();
+    else if (a === 'sound') setMuted(!isMuted());
+    else if (a === 'tutorial') { ui.settings = false; ui.tutDone = false; tutStep = 0; ctx.saveUi(); }
+    else if (a === 'newgame') { ui.settings = false; ctx.confirm('Start a new run? This one is lost.', () => ctx.newGame()); }
+    else if (a === 'close') ui.settings = false;
     else if (a === 'seen') ctx.dispatch({ type: 'seen' });
     modalKey = '#redraw';
   });
@@ -397,6 +406,14 @@ export function start() {
     if (kind === 'confirm' && ui.confirm) {
       return `<p>${esc(ui.confirm.text)}</p><div class="seg two"><button data-act="no">Cancel</button><button data-act="yes" class="btn-amber">Yes</button></div>`;
     }
+    if (kind === 'settings') {
+      return `<h2>Settings</h2>
+        <div class="panel row"><span><b>Sound</b><br><span class="small muted">Blips and stings</span></span><button data-act="sound">${isMuted() ? 'Off' : 'On'}</button></div>
+        <div class="panel row"><span><b>Tutorial</b><br><span class="small muted">The welcome cards</span></span><button data-act="tutorial">Show</button></div>
+        <div class="panel row"><span><b>New game</b><br><span class="small muted">Ends this run (seed ${S.seed}).</span></span><button data-act="newgame">Start over</button></div>
+        <p class="small muted">Saves itself after every change. Add to Home Screen from Safari's Share menu to play full screen.</p>
+        <button class="wide big" data-act="close">Done</button>`;
+    }
     if (kind === 'tut') {
       const steps = [
         ['Paper Hands', `You're 22 with ${usdShort(T.START_BANK + T.START_BROKER)}, a day job and rent to pay. Get rich, raise a family, pass it on. Going broke ends the run.`,
@@ -404,9 +421,9 @@ export function start() {
         ['Your day', 'Each day has a morning, the market, and an evening.',
           ['<b>Your job runs during market hours.</b> Trade freely at lunch. Trading at your desk risks a warning; three and you are fired.',
             '<b>Limit and stop orders</b> fill on their own, even while you work. Set them in the morning.',
-            '<b>Evenings</b> (Life → Tonight): study, gym, dates, side gigs, the casino. One thing on weeknights, more on weekends.']],
+            '<b>Evenings</b> (Life → Home): study, gym, dates, side gigs, the casino. One thing on weeknights, more on weekends.']],
         ['Stay alive', 'Money and health both matter.',
-          ['<b>Rent comes out of your bank,</b> not your broker. Transfers (Money → Transfer) take a day.',
+          ['<b>Rent comes out of your bank,</b> not your broker. Transfers (Money → Bank) take a day.',
             '<b>Watch your stress.</b> Losses stress you out. Hit 100 and you burn out.',
             '<b>Trading is one way up.</b> Better jobs (Life → Job), homes and businesses (Empire) work too.']],
       ];
@@ -559,7 +576,7 @@ export function start() {
   document.addEventListener('touchstart', () => {}, { passive: true });
 
   mountTab();
-  if (ctx.S.phase === 'evening') ctx.goPage('life', 'tonight');
+  if (ctx.S.phase === 'evening') ctx.goPage('life', 'home');
   requestAnimationFrame(frame);
   return ctx;
 }

@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * Me tab (DESIGN §15.4): Profile, the four skill tree branches, Dreams. Swipe pages, no scrolling.
+ * Me tab (DESIGN §15.4): Profile, Skills (one tree page, branch chips on top), Dreams, Legacy (perks and
+ * the Hall of Fame). Settings live behind the gear in the HUD. Swipe pages, no scrolling.
  */
 import { NODES, NODE_IDS, BRANCHES, TIER_GATE } from '../../content/tree.js';
 import { DREAMS } from '../../content/dreams.js';
@@ -12,7 +13,6 @@ import { makePager } from '../pager.js';
 import { ageOf } from '../../sim/family.js';
 import { PERKS } from '../../content/family.js';
 import { readLegacy, buyPerk, refundPerks } from '../legacy.js';
-import { isMuted, setMuted } from '../sound.js';
 import { ENDINGS } from '../../sim/progression.js';
 import { onTap, setHtml, bar } from '../dom.js';
 import { esc, usd } from '../fmt.js';
@@ -21,7 +21,7 @@ import { esc, usd } from '../fmt.js';
 /** @typedef {import('../../sim/state.js').State} State */
 /** @typedef {import('../../content/tree.js').Branch} Branch */
 
-const NAMES = ['Profile', ...BRANCHES.map((b) => b.name), 'Dreams', 'Legacy', 'Records', 'Settings'];
+const NAMES = ['Profile', 'Skills', 'Dreams', 'Legacy'];
 /**
  * Node ids per branch: 5 rows (tiers) × 5 columns. A node with a prerequisite sits under it
  * when that column is free, so the lines stay short and straight.
@@ -74,10 +74,12 @@ export function meScreen() {
   /** @type {HTMLElement} */ let root;
   /** @type {import('../pager.js').Pager} */ let pager;
   /** @type {Record<string, string>} */ const sel = {};
+  /** @type {Branch} */ let branch = BRANCHES[0].id;
+  let hallOpen = false;
   let dreamTier = 'Starter';
   let dreamPage = 0;
   let hallPage = 0;
-  const keys = ['', '', '', '', '', '', ''];
+  const keys = NAMES.map(() => '');
 
   return {
     /** @param {HTMLElement} r @param {Ctx} ctx */
@@ -92,15 +94,13 @@ export function meScreen() {
         const [a, v] = act.split(':');
         if (a === 'node') { sel[NODES[v].branch] = v; keys.fill(''); }
         else if (a === 'learn') ctx.dispatch({ type: 'node', id: v });
-        else if (a === 'branch') pager.go(1 + BRANCHES.findIndex((b) => b.id === v));
-        else if (a === 'dreams') pager.go(5);
+        else if (a === 'branch') { branch = /** @type {Branch} */ (v); keys.fill(''); pager.go(1); }
+        else if (a === 'dreams') pager.go(2);
         else if (a === 'dtier') { dreamTier = v; dreamPage = 0; keys.fill(''); }
         else if (a === 'dpage') { dreamPage = Math.max(0, dreamPage + Number(v)); keys.fill(''); }
         else if (a === 'perk') { const e = buyPerk(v); if (e) ctx.toast(e, 'bad'); keys.fill(''); }
         else if (a === 'refund') { refundPerks(); keys.fill(''); }
-        else if (a === 'sound') { setMuted(!isMuted()); keys.fill(''); }
-        else if (a === 'tutorial') { ctx.ui.tutDone = false; ctx.saveUi(); }
-        else if (a === 'newgame') ctx.confirm('Start a new run? This one is lost.', () => ctx.newGame());
+        else if (a === 'hall') { hallOpen = v === 'open'; hallPage = 0; keys.fill(''); }
         else if (a === 'hpage') { hallPage = Math.max(0, hallPage + Number(v)); keys.fill(''); }
         else if (a === 'respec') {
           const cost = respecCost(netWorth(ctx.S));
@@ -121,11 +121,9 @@ export function meScreen() {
         keys[j] = base;
         const el = pager.pages[j];
         if (j === 0) setHtml(el, profileHtml(S));
-        else if (j <= 4) setHtml(el, branchHtml(S, BRANCHES[j - 1].id, sel));
-        else if (j === 5) setHtml(el, dreamsHtml(S, dreamTier, dreamPage, (p) => { dreamPage = p; }));
-        else if (j === 6) setHtml(el, legacyHtml());
-        else if (j === 7) setHtml(el, hallHtml(hallPage, (p) => { hallPage = p; }));
-        else setHtml(el, settingsHtml(S));
+        else if (j === 1) setHtml(el, branchHtml(S, branch, sel));
+        else if (j === 2) setHtml(el, dreamsHtml(S, dreamTier, dreamPage, (p) => { dreamPage = p; }));
+        else setHtml(el, hallOpen ? hallHtml(hallPage, (p) => { hallPage = p; }) : legacyHtml());
       }
     },
   };
@@ -177,7 +175,8 @@ function branchHtml(S, b, sel) {
   }).join('')).join('');
   const gates = TIER_GATE.map((g, t) => `<span class="${spent >= g ? 'on' : ''}">T${t + 1}${g ? ` · ${g}` : ''}</span>`).join('');
   const id = sel[b];
-  let info = `<p class="muted small">${esc(BRANCHES.find((x) => x.id === b)?.blurb || '')} Tap a node to see what it does.</p>`;
+  const pts = `<div class="tgates small">${gates}<span>Points <b class="num">${S.prog.points}</b></span>${spent ? '<button class="link small" data-act="respec">Respec</button>' : ''}</div>`;
+  let info = `<p class="muted small">${esc(BRANCHES.find((x) => x.id === b)?.blurb || '')} Tap a node to see what it does.</p>${pts}`;
   if (id) {
     const n = NODES[id];
     const err = nodeBlock(S, id);
@@ -185,10 +184,9 @@ function branchHtml(S, b, sel) {
       <p class="small">${esc(n.text)}</p>
       ${S.nodes[id] ? '<span class="pill">Learned</span>' : err ? `<p class="small muted">${esc(err)}</p>` : `<button class="primary" data-act="learn:${id}">Learn for ${n.cost} point${n.cost > 1 ? 's' : ''}</button>`}`;
   }
+  const chips = BRANCHES.map((x) => `<button data-act="branch:${x.id}" class="${x.id === b ? 'on' : ''}">${esc(x.name)} <span class="num small">${spentIn(S, x.id)}</span></button>`).join('');
   return `<div class="me-tree">
-    <div class="row small"><span>Spent here <b class="num">${spent}</b></span><span>Points <b class="num">${S.prog.points}</b></span>
-      ${spent ? '<button class="link small" data-act="respec">Respec</button>' : ''}</div>
-    <div class="tgates small">${gates}</div>
+    <div class="seg">${chips}</div>
     <div class="tgrid"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines.join('')}</svg>${tiles}</div>
     <div class="tinfo">${info}</div>
   </div>`;
@@ -225,7 +223,7 @@ function dreamsHtml(S, tier, page, setPage) {
 
 const HALL_PER_PAGE = 5;
 
-/** Legacy page: LP bank and perks for the next run. */
+/** Legacy page: LP bank, perks for the next run, and a link to the Hall of Fame. */
 function legacyHtml() {
   const g = readLegacy();
   const perks = PERKS.map((p) => {
@@ -234,33 +232,24 @@ function legacyHtml() {
       <button class="ghost" data-act="perk:${p.id}" ${have >= p.max || g.lp < p.cost ? 'disabled' : ''}>${p.cost} LP</button></div>`;
   }).join('');
   const queued = Object.values(g.next).some((n) => n > 0);
+  const best = g.hall[0];
   return `<div class="me-legacy">
     <div class="row"><b>Legacy points</b><b class="num amber">${g.lp}</b></div>
-    <p class="small muted">Earned when a run ends. Perks you buy apply to your next new game.</p>
+    <p class="small muted">Earned when a run ends. Perks you buy apply to your next new game.${queued ? ' <button class="link small" data-act="refund">Refund queued perks</button>' : ''}</p>
     <div class="list">${perks}</div>
-    ${queued ? '<button class="link small" data-act="refund">Refund queued perks</button>' : ''}
+    <button class="lrow link" data-act="hall:open"><span><b>Hall of Fame</b><br><span class="small muted">${best ? `${g.hall.length} run${g.hall.length > 1 ? 's' : ''} · best ${usd(best.peak)} peak` : 'No finished runs yet'}</span></span><b>›</b></button>
   </div>`;
 }
 
-/** Records page: the Hall of Fame, paged. @param {number} page @param {(p: number) => void} setPage */
+/** Hall of Fame, paged, with a Back button. @param {number} page @param {(p: number) => void} setPage */
 function hallHtml(page, setPage) {
   const g = readLegacy();
   const pages = Math.max(1, Math.ceil(g.hall.length / HALL_PER_PAGE));
   if (page >= pages) { page = pages - 1; setPage(page); }
   const hall = g.hall.slice(page * HALL_PER_PAGE, (page + 1) * HALL_PER_PAGE).map((h, i) => `<div class="lrow"><span><b>#${page * HALL_PER_PAGE + i + 1}</b> ${usd(h.peak)} peak<br><span class="small muted">${h.gen} gen · ${h.dreams} dreams · age ${h.age} · ${esc((/** @type {any} */ (ENDINGS))[h.reason] || h.reason)}${h.cats && h.cats.length ? ` · 🐈 ${esc(h.cats.join(', '))}` : ''}</span></span><span class="num amber">+${h.lp}</span></div>`).join('');
   return `<div class="me-legacy">
-    <h3>Hall of Fame</h3>
+    <div class="vhead"><button class="ghost tiny" data-act="hall:close">‹ Back</button><b>Hall of Fame</b></div>
     <div class="list">${hall || '<p class="small muted">No finished runs yet.</p>'}</div>
     <div class="pfoot">${pages > 1 ? `<button data-act="hpage:-1" ${page === 0 ? 'disabled' : ''}>‹</button><span class="num">${page + 1}/${pages}</span><button data-act="hpage:1" ${page >= pages - 1 ? 'disabled' : ''}>›</button>` : ''}</div>
-  </div>`;
-}
-
-/** Settings page. @param {State} S */
-function settingsHtml(S) {
-  return `<div class="me-legacy">
-    <div class="panel row"><span><b>Sound</b><br><span class="small muted">Blips and stings</span></span><button data-act="sound">${isMuted() ? 'Off' : 'On'}</button></div>
-    <div class="panel row"><span><b>Tutorial</b><br><span class="small muted">The three welcome cards</span></span><button data-act="tutorial">Show</button></div>
-    <div class="panel row"><span><b>New game</b><br><span class="small muted">Ends this run (seed ${S.seed}).</span></span><button data-act="newgame">Start over</button></div>
-    <p class="small muted">Saves itself after every change. Add to Home Screen from Safari's Share menu to play full screen.</p>
   </div>`;
 }

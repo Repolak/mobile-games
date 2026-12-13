@@ -60,6 +60,7 @@ Money is in dollars in this doc; code stores int cents. "Y1" = game year 1.
 | Save | Fresh start (old save archived) |
 | Delivery | One big release. This doc first |
 | Never | Nerf jobs to balance trading; instead give trading bigger upside |
+| UI (2026-12-13) | Simplify: ~16 pages, no sub-tabs; rare screens are views with Back (§15.4) |
 
 ---
 
@@ -874,64 +875,16 @@ All empire screens live under the **Empire** tab. Weekly results post on Saturda
 - Sort chip at the list top (e.g. "By P&L ▾"); the page resets to 1 on sort change.
 - Card grids (stocks, properties, traders, dreams): 2 columns × N rows, same paging.
 
-### 15.4 Page map
-Pages appear only when unlocked (a locked tab page shows as a dimmed dot with a lock; tapping it explains the unlock). Default page in **bold**.
+### 15.4 Page map (simplified 2026-12-13)
+**Owner rule: simplify.** One page does one job. No sub-tabs inside pages. Rare screens are **views**: a row with "›" swaps the page to a full-page view with "‹ Back" (swiping away closes it). Pages appear only when unlocked. Settings sit behind the ⚙ in the HUD.
 
-**Tab 1 — Market** (pixel icon: candle)
-| # | Page | Content (all in one view) |
+| Tab | Pages | Views |
 |---|---|---|
-| 1 | **Trade** | Watchlist strip (5 visible chips, swipe strip sideways is the one allowed horizontal inner scroll) · name row + hype gauge · chart (fills; 1H/1D/1W chips, overlay chips) · alert line (best setup on this stock) · position line · qty stepper + presets · Buy / Sell · links row: Limit · Bracket · Options · Account |
-| 2 | Watchlist | 2×5 card grid: symbol, price, % today, sparkline, alert badge, hype dot. Paged. Tap → Trade |
-| 3 | Scanner | (CS19) top setups list, paged: stock, setup, odds, horizon, expected move. Tap → Trade |
-| 4 | Options | (Lv 3) chain for the selected stock: Call/Put toggle, expiry chips, 7 strikes (rows: strike, breakeven, cost), your contracts on it |
-| 5 | Crypto & Futures | (Lv 6 / 8) cards for coins and futures with world-event tags; tap → Trade |
-| 6 | News | 3 sections side by side as tabs-in-page (Headlines / World / Crisis), paged lists |
-
-**Tab 2 — Money** (pixel icon: coin stack)
-| # | Page | Content |
-|---|---|---|
-| 1 | **Overview** | Net worth big · 2×3 cards: broker, bank, savings, debt, today, this year · net worth mini chart (60 days) · margin status |
-| 2 | Positions | paged rows: symbol, qty, avg, value, P&L (%); options/futures/crypto included with type badges |
-| 3 | Orders & Alerts | paged: open orders (cancel), price alerts (delete) |
-| 4 | Transfer | bank ↔ broker ↔ savings with amount keypad, arriving transfers, monthly flow summary |
-| 5 | Loans & Taxes | loans (pay), credit score gauge, next tax bill, last year's tax |
-| 6 | History | realized P&L by month (bar chart, 12 bars), best/worst trades (top 3 each) |
-
-**Tab 3 — Empire** (pixel icon: tower) — appears when you own any empire item or office tier ≥ 2
-| # | Page | Content |
-|---|---|---|
-| 1 | **Office** | Office scene (top ~45%) · 4 summary cards (empire income/mo, property value, businesses, fund AUM) · cat button |
-| 2 | Property | your buildings, paged cards (units occupied, rent, value, alerts) · buttons: Listings, Refinance |
-| 3 | Listings & Land | 6 listings + 2 lots, paged |
-| 4 | Development | active builds with progress bars, events, Start build |
-| 5 | Businesses | chains as cards: locations, profit, managers; monthly decision button |
-| 6 | Companies | stakes ≥ 1%: %, board/control badges, strategy, offers |
-| 7 | Fund | AUM, fees this quarter, return vs index, flows, desk allocation sliders |
-| 8 | Traders | 2×3 trader cards (name, style, stars, week P&L, ego), Hire / Fire, paged |
-- With more than 6 Empire pages unlocked, the header shows a page picker (tap the page name → list of pages) in addition to dots.
-
-**Tab 4 — Life** (pixel icon: house)
-| # | Page | Content |
-|---|---|---|
-| 1 | **Home** | Home scene (top ~45%) · 4 stat bars · upcoming chips (one row) · tonight's slot status |
-| 2 | Tonight / Weekend | action grid (3×3 or 3×4), each tile: pixel icon, name, cost, effect; disabled tiles show why on tap |
-| 3 | Job | current job card, performance bar, warnings, ladder (next 2 levels), Apply / Courses buttons |
-| 4 | People | partner card, kids row, parents + Sam cards, friends meter; tap → person page (sheet) |
-| 5 | Stuff | homes, cars, luxury, rigs, data feeds: category chips + paged card grid |
-| 6 | Fun | casino tiles + sportsbook card |
-
-**Tab 5 — Me** (pixel icon: your face)
-| # | Page | Content |
-|---|---|---|
-| 1 | **Profile** | portrait, name, age, Lv + XP bar, reputation, points to spend, 3 "next" Dreams |
-| 2 | Chart Sight | 5×5 node grid (tiers as rows), lines to prereqs, branch points spent |
-| 3 | Nerve | same |
-| 4 | Hustle | same |
-| 5 | Charm | same |
-| 6 | Dreams | tier chips + 2×4 dream cards, paged |
-| 7 | Records & Legacy | records grid, Hall of Fame (paged), LP bank |
-| 8 | Settings | sound, haptics, default speed, density override, tutorial, new run |
-- Node size: 56 px square (Compact 48 px) in a 5×5 grid with 10 px gaps = 320 px (280 px). Node states: locked (dim), available (glow), owned (filled), keystone (star frame).
+| **Market** | **Trade** · Watchlist (every unlocked stock, coin and future; Scanner odds ▲▼ and earnings "E 2d" tags on the cards) · News (one feed: IPOs pinned, then headlines and world events, newest first) | Options chain and Limit/stop stay sheets on Trade |
+| **Money** | **Overview** (cards, net-worth chart with past years, margin) · Positions (stocks, options, open orders; hedge) · Bank (transfer, savings) | Loans & credit (card debt, score, loans) · Typical month |
+| **Empire** | **Office** (cat: Pet button) · Real estate (your homes, buildings, builds, land, then homes and listings for sale) · Businesses (chains, company stakes, private companies) · Fund (summary, traders, candidates; Lv 25 / HU13) | Office cat |
+| **Life** | **Home** (stat cards, coming up; in the evening the action grid) · Job · People · Shop (chips: Home & food · Car · Things) | Casino · Sportsbook · Vacation · Give · Job board · School |
+| **Me** | **Profile** · Skills (one tree, branch chips on top) · Dreams · Legacy (perks) | Hall of Fame |
 
 ### 15.5 Full-screen flows (also no scrolling)
 - **Morning**: one page: date banner (pixel), overnight gap summary (top 3 movers), 2 headlines, today's outlook (tools), schedule buttons (2×2), Open market.

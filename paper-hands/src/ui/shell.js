@@ -2,7 +2,7 @@
 /**
  * Tab shell (DESIGN §15): every tab is a row of full-screen swipe pages. Nothing scrolls: long
  * lists are paged, and each list fits itself to the room it has (rows per page shrink or grow
- * until the page fits).
+ * until the page fits). Rare screens are views: a page swaps to them with a Back button.
  */
 import { makePager } from './pager.js';
 import { onTap, setHtml } from './dom.js';
@@ -27,6 +27,12 @@ import { onTap, setHtml } from './dom.js';
  * @property {(S: State, ctx: Ctx) => string} [key] extra redraw key
  * @property {() => {mount:(el:HTMLElement, ctx:Ctx)=>void, update:(ctx:Ctx)=>void, unmount:()=>void}} [custom]
  * @property {boolean} [fit] the page lays itself out (market Trade)
+ * @property {Record<string, PageView>} [views] full-page views opened from a button ("view:id"), with a Back button
+ */
+/**
+ * @typedef {Object} PageView
+ * @property {string} name
+ * @property {(S: State, ctx: Ctx, P: PageApi) => string} html
  */
 
 /**
@@ -80,7 +86,8 @@ export function tabScreen(tab, defs) {
       const focus = /** @type {HTMLElement|null} */ (document.activeElement);
       const fid = focus && el.contains(focus) ? focus.id : '';
       for (const i of /** @type {HTMLInputElement[]} */ ([...el.querySelectorAll('input[id]')])) if (i.value !== i.defaultValue) typed[i.id] = i.value;
-      setHtml(el, d.html ? d.html(ctx.S, ctx, P) : '');
+      const v = d.views && P.st.view ? d.views[P.st.view] : null;
+      setHtml(el, v ? `<div class="vhead"><button class="ghost tiny" data-act="back">‹ Back</button><b>${v.name}</b></div>${v.html(ctx.S, ctx, P)}` : d.html ? d.html(ctx.S, ctx, P) : '');
       for (const [id, v] of Object.entries(typed)) { const i = /** @type {HTMLInputElement|null} */ (el.querySelector(`#${id}`)); if (i) i.value = v; }
       if (fid) /** @type {HTMLElement|null} */ (el.querySelector(`#${fid}`))?.focus();
     };
@@ -115,8 +122,13 @@ export function tabScreen(tab, defs) {
     visKey = vis.map((d) => d.id).join(',');
     const pages = /** @type {Record<string, string>} */ (ctx.ui.pages || (ctx.ui.pages = {}));
     const start = Math.max(0, vis.findIndex((d) => d.id === pages[tab]));
+    // A view asked for before this tab was open ("page/view").
+    const want = ctx.ui.pendView;
+    if (want) { ctx.ui.pendView = ''; const [pid, vid] = want.split('/'); stOf(pid).view = vid || ''; }
     pager = makePager(root, vis.map((d) => d.name), start, (i) => {
       if (!vis[i]) return;
+      // Swiping away closes any open view on the other pages.
+      for (const d of vis) if (d.id !== vis[i].id && states[d.id]) states[d.id].view = '';
       pages[tab] = vis[i].id;
       ctx.saveUi();
     });
@@ -150,6 +162,8 @@ export function tabScreen(tab, defs) {
         const P = api(d);
         if (a === 'pl') { P.st.pl[v] = Math.max(0, (P.st.pl[v] || 0) + Number(w)); keys.fill(''); return; }
         if (a === 'seg') { P.st.seg[v] = w; keys.fill(''); return; }
+        if (a === 'view') { P.st.view = v || ''; P.st.pl = {}; keys.fill(''); return; }
+        if (a === 'back') { P.st.view = ''; keys.fill(''); return; }
         if (a === 'go') { ctx.goPage(v, w); return; }
         if (a === 'sym') { ctx.ui.sym = v; ctx.saveUi(); ctx.goPage('market', 'trade'); return; }
         if (d.tap) d.tap(a, v, w, ctx, P);
@@ -177,11 +191,15 @@ export function tabScreen(tab, defs) {
         render(j, ctx);
       }
     },
-    /** Jump to a page by id (or the first page). @param {string} [id] */
+    /** Jump to a page by id (or the first page); "page/view" also opens a view. @param {string} [id] */
     goto(id) {
       if (!pager) return;
-      const j = id ? vis.findIndex((d) => d.id === id) : 0;
-      if (j >= 0) pager.go(j);
+      const [pid, vid] = (id || '').split('/');
+      const j = pid ? vis.findIndex((d) => d.id === pid) : 0;
+      if (j < 0) return;
+      pager.go(j);
+      stOf(vis[j].id).view = vid || '';
+      keys.fill('');
     },
   };
 }
