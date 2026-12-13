@@ -3,14 +3,20 @@
 
 /**
  * Call fn(action, element) when the user taps an element with data-act inside root.
- * A drag of more than 12px (scrolling) is not a tap.
+ * A drag of more than 12px (scrolling) is not a tap. A new onTap on the same root replaces
+ * the old one (tabs share one screen element; stacked handlers fired every tap twice).
  * @param {HTMLElement} root
  * @param {(act: string, el: HTMLElement) => void} fn
  */
 export function onTap(root, fn) {
+  const r = /** @type {any} */ (root);
+  if (r._tapOff) r._tapOff.abort();
+  const ac = new AbortController();
+  r._tapOff = ac;
+  const o = { signal: ac.signal };
   let sx = 0, sy = 0, id = -1;
-  root.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; id = e.pointerId; });
-  root.addEventListener('pointercancel', () => { id = -1; });
+  root.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; id = e.pointerId; }, o);
+  root.addEventListener('pointercancel', () => { id = -1; }, o);
   root.addEventListener('pointerup', (e) => {
     if (e.pointerId !== id) return;
     id = -1;
@@ -19,7 +25,7 @@ export function onTap(root, fn) {
     const a = /** @type {HTMLElement|null} */ (hit && hit.closest('[data-act]'));
     if (!a || !root.contains(a) || a.hasAttribute('disabled')) return;
     fn(a.dataset.act || '', a);
-  });
+  }, o);
   // Keyboard users: Enter/Space on a focused button.
   root.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -27,7 +33,7 @@ export function onTap(root, fn) {
     if (!a || a.tagName === 'INPUT' || a.hasAttribute('disabled')) return;
     e.preventDefault();
     fn(a.dataset.act || '', a);
-  });
+  }, o);
 }
 
 /** @param {string} id */

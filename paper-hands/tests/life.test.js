@@ -119,11 +119,11 @@ test('loans: low credit is denied; payment math', () => {
 
 test('business pays monthly; car loan and sale', () => {
   const s = newGame(27);
-  s.bank = 4000000;
+  s.bank = 9000000;
   assert.ok(applyCommand(s, { type: 'biz', act: 'buy', id: 'foodtruck' }).ok);
   assert.ok(applyCommand(s, { type: 'car', act: 'buy', id: 'sedan', loan: true }).ok);
   playDays(s, 31);
-  assert.ok(s.fin.biz[0].last !== 0, 'business reported a month');
+  assert.ok(s.empire.chains[0].last !== 0, 'business reported a month');
   assert.ok(applyCommand(s, { type: 'car', act: 'sell' }).ok);
   assert.equal(s.fin.loans.length, 0);
   assert.ok(allInt(s));

@@ -12,7 +12,7 @@ import { settleSym } from './options.js';
 import { initTicker } from './market.js';
 import { pennyIds, stockIds } from './listings.js';
 import { msg, fmtUsd } from './life.js';
-import { first, cpi } from './progression.js';
+import { first, cpi, addRep } from './progression.js';
 import { dateOf } from './clock.js';
 
 /** @typedef {import('./state.js').State} State */
@@ -95,7 +95,7 @@ export function payDividends(s) {
 const BUST_DAY = 1 - (1 - T.PENNY_BUST_YEAR) ** (1 / 252);
 
 /** Made-up four-letter ticker from a name, not used before. @param {State} s @param {string} name */
-function tickerFor(s, name) {
+export function tickerFor(s, name) {
   const L = name.toUpperCase().replace(/[^A-Z]/g, '');
   const tries = [L.slice(0, 4), L[0] + L.slice(2, 5), L.slice(0, 3) + L[L.length - 1], L[0] + L.slice(-3)];
   for (const t of tries) if (t.length === 4 && !s.defs[t]) return t;
@@ -121,6 +121,11 @@ export function genCompany(s, sector) {
 function bust(s, id, text) {
   const name = s.defs[id].name;
   const held = s.positions[id]?.qty || 0;
+  if (s.empire?.stakes.some((x) => x.sym === id && x.control)) {
+    addRep(s, -15);
+    msg(s, 'bad', `Scandal: ${name}, a company you controlled, went bankrupt. Reputation −15.`);
+  }
+  if (s.empire) s.empire.stakes = s.empire.stakes.filter((x) => x.sym !== id);
   delist(s, id, 0);
   news(s, text.replace('{N}', name), id);
   msg(s, 'bad', held ? `${name} (${id}) went bust. Your ${held} shares are worth $0.` : `${name} (${id}) went bust and was delisted.`);

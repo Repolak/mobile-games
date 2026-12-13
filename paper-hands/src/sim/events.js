@@ -4,6 +4,9 @@ import { T } from './tuning.js';
 import { chance, pickWeighted } from './rng.js';
 import { LIFE_EVENTS } from '../content/lifeEvents.js';
 import { FAMILY_EVENTS, KID_EVENTS } from '../content/family.js';
+import { EMPIRE_EVENTS } from '../content/empire.js';
+import { buildAct } from './empire.js';
+import { capitalAct } from './capital.js';
 import { famText, familyAct, kidTrait } from './family.js';
 import { cpx } from './progression.js';
 import { fmtUsd } from './life.js';
@@ -11,9 +14,12 @@ import { applyFx, scheduleTip, randomStock, nameOf, msg } from './life.js';
 
 /** @typedef {import('./state.js').State} State */
 
+const BUILD_ACTS = new Set(['eOverrun', 'eDelay', 'ePermitPay', 'ePermitWait', 'ePermitFavor']);
+const CAPITAL_ACTS = new Set(['eBoardBack', 'eBoardDiv', 'eFlip', 'eKeep', 'eLetGo', 'eSnub']);
+
 /** @param {string} id */
 export const eventDef = (id) => /** @type {{id:string, text:string, choices:{label:string, fx:import('../content/life.js').Fx, act?:string, trait?:[string, number]}[]}|undefined} */ (
-  LIFE_EVENTS.find((e) => e.id === id) || FAMILY_EVENTS.find((e) => e.id === id) || KID_EVENTS.find((e) => e.id === id));
+  LIFE_EVENTS.find((e) => e.id === id) || FAMILY_EVENTS.find((e) => e.id === id) || KID_EVENTS.find((e) => e.id === id) || EMPIRE_EVENTS.find((e) => e.id === id));
 
 /** Maybe start an event. @param {State} s @param {boolean} weekend */
 export function rollEvent(s, weekend) {
@@ -60,8 +66,12 @@ export function chooseEvent(s, choice) {
   const c = e.choices[choice];
   if (!c) return 'Bad choice';
   applyFx(s, c.fx.bank ? { ...c.fx, bank: cpx(s, c.fx.bank) } : c.fx, famText(s, c.label, p));
-  const ev = { amt: p.amt || 0, kid: p.kid ?? -1 };
-  if (c.act) familyAct(s, c.act, ev);
+  const ev = { amt: p.amt || 0, kid: p.kid ?? -1, ref: p.ref || '' };
+  if (c.act) {
+    if (BUILD_ACTS.has(c.act)) buildAct(s, c.act, ev);
+    else if (CAPITAL_ACTS.has(c.act)) capitalAct(s, c.act, ev);
+    else familyAct(s, c.act, ev);
+  }
   if (c.trait && ev.kid >= 0) kidTrait(s, ev.kid, c.trait[0], c.trait[1]);
   if (c.fx.tip && p.sym) {
     scheduleTip(s, p.sym, c.fx.tip);

@@ -6,6 +6,7 @@ import { applyFill, tradeError, equity, maintenance, qtyOf, shortMV, isFut, futM
 import { dateOf } from './clock.js';
 import { tradeXp, first } from './progression.js';
 import { msg, clamp, fmtUsd, clampE } from './life.js';
+import { tradeImpact } from './capital.js';
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {import('./state.js').Order} Order */
@@ -23,11 +24,13 @@ export function fillPrice(s, id, side, qty) {
 /**
  * Execute now at `px` (or the market price). Returns an error or null.
  * @param {State} s @param {string} id @param {'buy'|'sell'} side @param {number} qty
- * @param {{px?:number, force?:boolean, label?:string}} [opt]
+ * @param {{px?:number, force?:boolean, noImpact?:boolean, label?:string}} [opt]  noImpact: a fixed-price block (tender) that skips the big-buy price push
  */
 export function execute(s, id, side, qty, opt = {}) {
-  const px = opt.px ?? fillPrice(s, id, side, qty);
   const signed = side === 'buy' ? qty : -qty;
+  // A big trade pays the average of the price before and after its own push (DESIGN §14.4).
+  const impact = opt.noImpact || isFut(s, id) ? 1 : tradeImpact(s, id, signed, false);
+  const px = Math.max(1, Math.round((opt.px ?? fillPrice(s, id, side, qty)) * (1 + impact) / 2));
   if (!opt.force) {
     const err = tradeError(s, id, signed, px);
     if (err) return err;
@@ -41,6 +44,7 @@ export function execute(s, id, side, qty, opt = {}) {
   const r = applyFill(p, signed, px);
   if (p.qty === 0) delete s.positions[id];
   s.cash -= signed * px;
+  if (impact !== 1) tradeImpact(s, id, signed, true);
   const year = String(dateOf(s.day).year);
   s.realized[year] = (s.realized[year] || 0) + r;
   s.today.realized += r;

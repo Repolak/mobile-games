@@ -1165,3 +1165,10 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M7: skill traits (Math Whiz, Risk Taker, Hustler, Charmer) give +2 unspent points each (not branch-locked); the heir also keeps your unspent points | Simple, still rewards raising kids |
 | 2026-12-13 | M7: Sam's investment follows your broker equity; it comes back after 2 years, or earlier if you can't cover a 30% loss | §12.3 investor |
 | 2026-12-13 | M7: legacy perks bought on the Legacy page are spent on the next new game; the LP bank and Hall of Fame live in `ph.legacy.v1` | §13.3 |
+| 2026-12-13 | M8: saves go to schema 16 (`empire`). v1 businesses migrate to one-location chains (food truck → café chain); the old `biz` command maps onto chains | One business system |
+| 2026-12-13 | M8: homes (`fin.homes`) stay the live-in/rent-out homes; empire buildings are a separate rental portfolio. Rented homes count toward units owned | Keeps the M6 home ladder |
+| 2026-12-13 | M8: your fund desk mirrors your own broker account's daily return (only once equity is over $1k); hired traders run the rest with style × skill × crisis phase | Same skill drives both |
+| 2026-12-13 | M8: tender offers are fixed-price blocks and skip the big-buy price push; their premium nudges the price instead | 30%² push would be +450% |
+| 2026-12-13 | M8: private companies pay 8% of value a year and grow ~5%/yr; merging needs control of both; a controlled company going bust costs reputation 15 | §14.4 |
+| 2026-12-13 | M8: fund units are floats (shares of the fund), AUM and every payout stay int cents | Money is int cents |
+| 2026-12-13 | M8: the big-trade push applies to regular company stocks only (not pennies, coins, index, futures), both ways (sells push down), and a big fill pays the average of the price before and after its own push | Stops self-pumping; keeps penny swings |

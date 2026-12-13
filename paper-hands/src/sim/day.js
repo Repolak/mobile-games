@@ -21,6 +21,8 @@ import { afterWork, payday, eveningSlots } from './career.js';
 import { monthly, creditAdd } from './finance.js';
 import { playWeek, habitDecay } from './gamble.js';
 import { nightly, monthlyPartner, partnerSup } from './people.js';
+import { empireDay, empireWeek, empireMonth } from './empire.js';
+import { stakesClose, stakesQuarter, privatesMonth, fundClose, fundWeek, fundMonth } from './capital.js';
 import { familyDay, familyMonth, rentRescue, riskCheck, missedRent, legacyPoints, ageOf, kidAge, handoff, traitMult } from './family.js';
 
 /** @typedef {import('./state.js').State} State */
@@ -69,6 +71,7 @@ export function beginDay(s) {
   for (const t of s.transfers) { if (t.to === 'bank') s.bank += t.amt; else s.cash += t.amt; }
   s.transfers = [];
   familyDay(s);
+  empireDay(s);
   s.today = {
     startNet: netWorth(s), eq0: equity(s), xferOut: 0, pnl: 0, bills: [], income: [], trades: 0, realized: 0, gamble: 0,
     stats0: statSnap(s), notes: [], xp: 0,
@@ -88,7 +91,7 @@ export function beginDay(s) {
     handoff(s, heir.i, true);
   }
   if (j && d.weekday === 5 && Math.floor(s.day / 7) % 2 === 1) payday(s);
-  if (d.weekday === 5) playWeek(s);
+  if (d.weekday === 5) { playWeek(s); empireWeek(s); fundWeek(s); }
 
   if (d.dom === 1) {
     worldMonth(s);
@@ -111,6 +114,10 @@ export function beginDay(s) {
     luxMonth(s);
     monthlyPartner(s);
     familyMonth(s);
+    empireMonth(s);
+    privatesMonth(s);
+    fundMonth(s);
+    if (d.month % 3 === 0) stakesQuarter(s);
     if (s.debt > 0) {
       const interest = Math.round(s.debt * T.DEBT_RATE);
       s.debt += interest;
@@ -154,7 +161,13 @@ function startEvening(s, weekend) {
   s.phase = 'evening';
   const sick = s.life.hospital > 0;
   s.slots = sick ? 0 : eveningSlots(s, weekend);
-  if (weekend) s.life.saved = 0;
+  if (weekend) {
+    s.life.saved = 0;
+    // Repairs you do yourself (8 units or fewer) eat weekend time.
+    const chores = Math.min(s.empire.chores, Math.max(0, s.slots - 1));
+    if (chores) { s.slots -= chores; msg(s, 'info', `Fixing things at your rentals takes ${chores} weekend slot${chores > 1 ? 's' : ''}.`); }
+    s.empire.chores = 0;
+  }
   if (sick) s.pendingEvent = null;
   else rollEvent(s, weekend);
 }
@@ -195,6 +208,8 @@ function closeMarket(s) {
   const pnl = equity(s) - s.today.eq0 + s.today.xferOut;
   s.today.pnl = pnl;
   closeTradingDay(s, pnl);
+  stakesClose(s);
+  fundClose(s);
   checkDreams(s, netWorth(s));
   const base = Math.max(netWorth(s), 100000);
   if (pnl < 0) {

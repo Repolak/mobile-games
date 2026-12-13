@@ -1,12 +1,14 @@
 // @ts-check
-/** Money tab: bank, savings, credit, loans, car, homes, businesses. */
+/** Money tab: bank, savings, credit, loans, car, homes, empire. */
 import { T } from '../../sim/tuning.js';
-import { CARS, PROPERTIES, BUSINESSES, BIZ_MAX_LEVEL, carName } from '../../content/assets.js';
+import { CARS, PROPERTIES, carName } from '../../content/assets.js';
+import { empireHtml, empireTap } from './empire.js';
+import { empireFlow } from '../../sim/empire.js';
 import { cpx } from '../../sim/progression.js';
 import { FEEDS } from '../../content/life.js';
 import {
-  creditBand, loanRate, personalLimit, loanTotal, carOf, propDef, bizDef, bizProfit, bizUpCost, payment, assetValue,
-  carPrice, homePrice, bizPrice, homeUpkeep,
+  creditBand, loanRate, personalLimit, loanTotal, carOf, propDef, payment, assetValue,
+  carPrice, homePrice, homeUpkeep,
 } from '../../sim/finance.js';
 import { rentOf, foodOf } from '../../sim/life.js';
 import { levelOf } from '../../sim/career.js';
@@ -18,7 +20,7 @@ import { onTap, setHtml, bar } from '../dom.js';
 /** @typedef {import('../../sim/state.js').State} State */
 
 const SUBS = /** @type {const} */ (['bank', 'car', 'homes', 'biz']);
-const SUB_NAME = { bank: 'Bank', car: 'Car', homes: 'Property', biz: 'Business' };
+const SUB_NAME = { bank: 'Bank', car: 'Car', homes: 'Homes', biz: 'Empire' };
 
 export function moneyScreen() {
   /** @type {HTMLElement} */ let root;
@@ -47,9 +49,7 @@ export function moneyScreen() {
         else if (a === 'hsell') ctx.confirm('Sell this property? 6% goes to fees.', () => D({ type: 'home', act: 'sell', id: v }));
         else if (a === 'hlive') D({ type: 'home', act: 'live', id: v });
         else if (a === 'hrent') D({ type: 'home', act: w === 'on' ? 'rent' : 'unrent', id: v });
-        else if (a === 'bbuy') ctx.confirm(`Buy a ${bizDef(v)?.name.toLowerCase()} business?`, () => D({ type: 'biz', act: 'buy', id: v }));
-        else if (a === 'bup') D({ type: 'biz', act: 'up', id: v });
-        else if (a === 'bsell') ctx.confirm(`Sell it for ${Math.round(T.BIZ_RESALE * 100)}% of what you put in?`, () => D({ type: 'biz', act: 'sell', id: v }));
+        else empireTap(a, v, w, ctx, root);
         lastKey = '';
       });
     },
@@ -58,11 +58,11 @@ export function moneyScreen() {
     update(ctx) {
       const S = ctx.S;
       const sub = SUBS.includes(/** @type {any} */ (ctx.ui.money)) ? ctx.ui.money : 'bank';
-      const key = `${ctx.rev}|${S.day}|${S.phase}|${sub}`;
+      const key = `${ctx.rev}|${S.day}|${S.phase}|${sub}|${ctx.ui.emp}`;
       if (key === lastKey) return;
       lastKey = key;
       const tabs = `<div class="seg subtabs">${SUBS.map((x) => `<button data-act="sub:${x}" class="${sub === x ? 'on' : ''}">${SUB_NAME[x]}</button>`).join('')}</div>`;
-      const body = sub === 'bank' ? bank(S) : sub === 'car' ? car(S) : sub === 'homes' ? homes(S) : biz(S);
+      const body = sub === 'bank' ? bank(S) : sub === 'car' ? car(S) : sub === 'homes' ? homes(S) : empireHtml(S, ctx.ui.emp);
       setHtml(root, tabs + body);
     },
   };
@@ -76,7 +76,7 @@ function monthlyFlow(S) {
   if (lv) rows.push(['Salary', cpx(S, lv.pay)]);
   if (S.social.partner?.stage === 'married') rows.push(['Partner', T.PARTNER_INCOME]);
   for (const h of S.fin.homes) { const p = propDef(h.id); if (p && h.rented) rows.push([`Rent from ${p.name.toLowerCase()}`, Math.round(p.rent * Math.sqrt(S.fin.hpi))]); }
-  for (const b of S.fin.biz) { const d = bizDef(b.id); if (d) rows.push([d.name, bizProfit(S, b)]); }
+  rows.push(...empireFlow(S));
   if (S.fin.savings) rows.push(['Savings interest', Math.round((S.fin.savings * T.SAVINGS_RATE) / 12)]);
   const rent = rentOf(S);
   if (rent) rows.push(['Rent', -rent]);
@@ -165,23 +165,4 @@ function homes(S) {
   }).join('');
   return `<p class="small muted">Home prices move about 4% a year (index ${f.hpi.toFixed(2)}). Live in one to stop paying rent, or rent it out for income.</p>
     ${owned}<h3>For sale</h3><div class="list">${market}</div>`;
-}
-
-/** @param {State} S */
-function biz(S) {
-  const f = S.fin;
-  const owned = f.biz.map((x) => {
-    const d = bizDef(x.id);
-    if (!d) return '';
-    const up = x.level < BIZ_MAX_LEVEL ? bizUpCost(S, x) : 0;
-    return `<div class="panel"><div class="row"><b>${esc(d.name)} · level ${x.level}</b><span class="num">~${usdShort(bizProfit(S, x))}/mo</span></div>
-      <p class="small muted">Last month ${x.last ? signed(x.last) : '—'} · invested ${usdShort(x.invested)}</p>
-      <div class="seg two">${up ? `<button data-act="bup:${x.id}" ${up > S.bank ? 'disabled' : ''}>Expand ${usdShort(up)}</button>` : '<button disabled>Max level</button>'}
-        <button data-act="bsell:${x.id}">Sell ${usdShort(Math.round(x.invested * T.BIZ_RESALE))}</button></div></div>`;
-  }).join('');
-  const shop = BUSINESSES.filter((b) => !f.biz.some((x) => x.id === b.id)).map((b) => ({ b, price: bizPrice(S, b.price) })).map(({ b, price }) => `<div class="jobcard"><div class="row"><b>${esc(b.name)}</b><span class="num">${usdShort(price)}</span></div>
-    <p class="small muted">About ${usdShort(cpx(S, b.profit))}/mo profit${b.sd > 0.5 ? ', some months lose money' : ''}. Pays on the 1st.</p>
-    <button class="ghost" data-act="bbuy:${b.id}" ${price > S.bank ? 'disabled' : ''}>Buy</button></div>`).join('');
-  return `<p class="small muted">Businesses pay you every month, job or no job. Sell any time for ${Math.round(T.BIZ_RESALE * 100)}% of what you put in.</p>
-    ${owned}<h3>For sale</h3><div class="list">${shop}</div>`;
 }

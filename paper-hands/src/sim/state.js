@@ -9,8 +9,9 @@ import { pregenHistory, beginDay } from './day.js';
 import { newWeek } from './gamble.js';
 import { TEAMS } from '../content/social.js';
 import { newFamily, applyPerks } from './family.js';
+import { newEmpire, refreshListings } from './empire.js';
 
-export const SCHEMA = 15;
+export const SCHEMA = 16;
 
 /**
  * @typedef {Object} TickerState
@@ -155,7 +156,7 @@ export const SCHEMA = 15;
  * @property {number} day @property {number} tradingDay
  * @property {'morning'|'market'|'evening'|'summary'|'over'} phase
  * @property {number} tick
- * @property {{market:number[], news:number[], life:number[]}} rng
+ * @property {{market:number[], news:number[], life:number[], empire:number[]}} rng  empire: listings, fills, chains, fund (M8)
  * @property {{regime:string, pool:number}} market
  * @property {Record<string, TickerState>} tickers
  * @property {number} bank @property {number} cash broker cash (may go negative on margin)
@@ -173,8 +174,9 @@ export const SCHEMA = 15;
  * @property {Life} life
  * @property {'work'|'sick'|'part'|'trader'|'hospital'} schedule
  * @property {number} slots
- * @property {{id:string, sym:string|null, amt?:number, kid?:number}|null} pendingEvent
- * @property {{id:string, sym:string|null, amt:number, kid:number}[]} queue family events waiting their turn
+ * @property {{id:string, sym:string|null, amt?:number, kid?:number, name?:string, ref?:string}|null} pendingEvent
+ * @property {{id:string, sym:string|null, amt:number, kid:number, name:string, ref:string}[]} queue family and empire events waiting their turn
+ * @property {import('./empire.js').Empire} empire buildings, chains, stakes, fund, office (DESIGN §14)
  * @property {import('./family.js').Family} family parents, sibling, kids (DESIGN §12)
  * @property {import('./family.js').Dynasty} dynasty generation, birth day, peak net worth, traits
  * @property {{insolvent:number, wipe:number, misses:number[]}} risk run-ending counters (DESIGN §13.2)
@@ -220,7 +222,7 @@ export function newGame(seed, perks = {}) {
     tradingDay: -T.HISTORY_DAYS,
     phase: 'morning',
     tick: 0,
-    rng: { market: makeRng(seed, 1), news: makeRng(seed, 2), life: makeRng(seed, 3) },
+    rng: { market: makeRng(seed, 1), news: makeRng(seed, 2), life: makeRng(seed, 3), empire: makeRng(seed, 4) },
     market: { regime: 'normal', pool: 0 },
     tickers: {},
     bank: T.START_BANK,
@@ -269,11 +271,13 @@ export function newGame(seed, perks = {}) {
   s.family = newFamily(s);
   s.queue = [];
   s.risk = { insolvent: 0, wipe: -1, misses: [] };
+  s.empire = newEmpire();
   for (const id of TICKER_IDS) s.tickers[id] = initTicker(s.defs[id]);
   pregenHistory(s, T.HISTORY_DAYS);
   // Meme coins start the game hyped (history cools everything down).
   for (const id of s.ids) if (s.defs[id].h0 > 30) s.tickers[id].H = s.defs[id].h0;
   applyPerks(s, perks);
+  refreshListings(s);
   newWeek(s);
   beginDay(s);
   s.msgs = [];
@@ -334,6 +338,20 @@ const MIGRATIONS = {
     s.queue = [];
     s.risk = { insolvent: 0, wipe: -1, misses: [] };
     if (s.pendingEvent && s.pendingEvent.id === 'family') s.pendingEvent = null;
+  },
+  /** 15 → 16: the empire (M8). v1 businesses become one-location chains. */
+  15: (/** @type {any} */ s) => {
+    s.rng.empire = makeRng(s.seed ?? 1, 4);
+    s.empire = newEmpire();
+    s.empire.hpi = s.fin.hpi;
+    const map = /** @type {Record<string, string>} */ ({ vending: 'vending', foodtruck: 'cafe', laundromat: 'laundromat', carwash: 'carwash' });
+    for (const b of s.fin.biz) {
+      const id = map[b.id];
+      if (id) s.empire.chains.push({ id, locations: 1, opening: [], level: b.level || 1, managers: [], cutUntil: -1, cuts: 0, acted: '', invested: b.invested, last: b.last || 0 });
+    }
+    s.fin.biz = [];
+    s.queue.forEach((/** @type {any} */ q) => { q.name = q.name || ''; q.ref = q.ref || ''; });
+    refreshListings(s);
   },
 };
 

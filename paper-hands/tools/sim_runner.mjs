@@ -58,11 +58,15 @@ const BOTS = {
       if (s.certs.bootcamp && s.life.job?.career !== 'tech') applyCommand(s, { type: 'apply', career: 'tech' });
       if (s.debt > 0) applyCommand(s, { type: 'repay', amt: Math.min(s.debt, s.bank) });
       const buf = 400000;
-      for (const id of ['vending', 'foodtruck', 'laundromat', 'carwash']) {
-        const b = { vending: 300000, foodtruck: 3000000, laundromat: 12000000, carwash: 30000000 }[id];
-        if (!f.biz.some((x) => x.id === id) && s.bank > b + buf) applyCommand(s, { type: 'biz', act: 'buy', id });
+      const E = s.empire;
+      for (const id of ['vending', 'cafe', 'laundromat', 'gym', 'carwash', 'restaurant']) {
+        const b = { vending: 800000, cafe: 6000000, laundromat: 18000000, gym: 40000000, carwash: 45000000, restaurant: 90000000 }[id];
+        if (!E.chains.some((x) => x.id === id) && s.bank > b * s.world.cpi + buf) applyCommand(s, { type: 'chain', act: 'buy', id });
       }
-      for (const x of f.biz) if (s.bank > 6000000) applyCommand(s, { type: 'biz', act: 'up', id: x.id });
+      for (const x of E.chains) {
+        while (x.managers.length < Math.ceil(x.locations / 3) && x.locations >= 3) if (!applyCommand(s, { type: 'chain', act: 'hire', id: x.id }).ok) break;
+        if (s.bank > 3000000) applyCommand(s, { type: 'chain', act: x.level < 3 ? 'upgrade' : 'expand', id: x.id });
+      }
       if (!f.homes.length && s.bank > 4500000 && f.credit >= 640) {
         if (applyCommand(s, { type: 'home', act: 'buy', id: 'condo', loan: true }).ok) applyCommand(s, { type: 'home', act: 'live', id: 'condo' });
       }

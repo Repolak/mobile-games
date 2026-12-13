@@ -6,6 +6,8 @@ import { execute, bracketLegs } from './orders.js';
 import { equity, maintenance, shortMV, netWorth, futMargin } from './portfolio.js';
 import { skillLevel, buyNode, respec, cpi, cpx } from './progression.js';
 import { handoff } from './family.js';
+import { reBuy, reSell, reRaise, reRefi, lotBuy, buildStart, chainBuy, chainStaff, chainAct, officeMove } from './empire.js';
+import { goPublic, setStrategy, tender, takePrivate, merge, fundStart, fundMove, hire, fire, allocate } from './capital.js';
 import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd, vacation, luxury, gear, donate } from './life.js';
 import { chooseEvent } from './events.js';
 import { openMarket, sleep, nextDay } from './day.js';
@@ -45,7 +47,9 @@ import { allIn, hedge } from './plays.js';
  *  | {type:'opt', act:'sell', id:number, qty:number}
  *  | {type:'node', id:string} | {type:'respec'}
  *  | {type:'seen'} | {type:'gear', kind:'rig'|'feed', lv:number} | {type:'lux', act:'buy'|'sell', id:string}
- *  | {type:'vacation', id:string} | {type:'donate', amt:number} | {type:'handoff', kid:number} | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
+ *  | {type:'vacation', id:string} | {type:'donate', amt:number} | {type:'handoff', kid:number} | {type:'office', tier:number}
+ *  | {type:'re', act:string, i?:any, id?:any, pct?:any, loan?:boolean} | {type:'chain', act:any, id:string, i?:any}
+ *  | {type:'stake', act:string, sym:string, strat?:any, other?:any, i?:any} | {type:'fund', act:string, name?:any, amt?:any, id?:any, pct?:any} | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
  */
 
 /** @param {unknown} n */
@@ -156,6 +160,39 @@ function run(s, c) {
     case 'lux': return luxury(s, c.act, c.id);
     case 'vacation': return vacation(s, c.id);
     case 'donate': return donate(s, c.amt);
+    case 're': {
+      if (c.act === 'buy') return reBuy(s, c.i, !!c.loan);
+      if (c.act === 'sell') return reSell(s, c.id);
+      if (c.act === 'raise') return reRaise(s, c.id, c.pct);
+      if (c.act === 'refi') return reRefi(s, c.id);
+      if (c.act === 'lot') return lotBuy(s, c.i);
+      if (c.act === 'build') return buildStart(s, c.id, !!c.loan);
+      return 'Unknown';
+    }
+    case 'chain': {
+      if (c.act === 'buy') return chainBuy(s, c.id);
+      if (c.act === 'hire') return chainStaff(s, c.id);
+      if (c.act === 'fire') return chainStaff(s, c.id, c.i);
+      if (c.act === 'ipo') return goPublic(s, 'chain', c.id);
+      return chainAct(s, c.id, c.act);
+    }
+    case 'stake': {
+      if (c.act === 'strategy') return setStrategy(s, c.sym, c.strat);
+      if (c.act === 'tender') return tender(s, c.sym);
+      if (c.act === 'private') return takePrivate(s, c.sym);
+      if (c.act === 'merge') return merge(s, c.sym, c.other);
+      if (c.act === 'ipo') return goPublic(s, 'private', c.i);
+      return 'Unknown';
+    }
+    case 'fund': {
+      if (c.act === 'start') return fundStart(s, c.name, c.amt);
+      if (c.act === 'move') return fundMove(s, c.amt);
+      if (c.act === 'hire') return hire(s, c.id);
+      if (c.act === 'fire') return fire(s, c.id);
+      if (c.act === 'alloc') return allocate(s, c.id, c.pct);
+      return 'Unknown';
+    }
+    case 'office': return officeMove(s, c.tier);
     case 'handoff': return s.phase === 'evening' ? handoff(s, c.kid) : 'Hand off in the evening';
 
     case 'food': {
@@ -244,10 +281,12 @@ function run(s, c) {
       if (c.act === 'sell') return F.sellHome(s, c.id);
       if (c.act === 'live') return F.liveIn(s, c.id);
       return F.rentOut(s, c.id, c.act === 'rent');
-    case 'biz':
-      if (c.act === 'buy') return F.buyBiz(s, c.id);
-      if (c.act === 'up') return F.upBiz(s, c.id);
-      return F.sellBiz(s, c.id);
+    case 'biz': {
+      // v1 business commands: now one-location chains.
+      const id = c.id === 'foodtruck' ? 'cafe' : c.id;
+      if (c.act === 'buy') return chainBuy(s, id);
+      return chainAct(s, id, c.act === 'up' ? 'upgrade' : 'cashout');
+    }
     case 'casino': return playCasino(s, c.game, c.bet, c.pick);
     case 'bj': return blackjack(s, c.act, c.bet);
     case 'bet': return placeBet(s, c.game, c.side, c.amt);

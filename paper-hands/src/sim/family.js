@@ -54,12 +54,12 @@ export function newFamily(s) {
   return f;
 }
 
-/** Queue a family event. @param {State} s @param {string} id @param {{amt?:number, kid?:number}} [x] */
+/** Queue a family or empire event. @param {State} s @param {string} id @param {{amt?:number, kid?:number, name?:string, ref?:string}} [x] */
 export function queue(s, id, x = {}) {
-  s.queue.push({ id, sym: null, amt: x.amt ?? 0, kid: x.kid ?? -1 });
+  s.queue.push({ id, sym: null, amt: x.amt ?? 0, kid: x.kid ?? -1, name: x.name ?? '', ref: x.ref ?? '' });
 }
 
-/** Fill in names, pronouns and amounts. @param {State} s @param {string} text @param {{amt?:number, kid?:number}} p */
+/** Fill in names, pronouns and amounts. @param {State} s @param {string} text @param {{amt?:number, kid?:number, name?:string}} p */
 export function famText(s, text, p) {
   const sam = s.family.sam;
   const sp = sam?.g === 'f' ? ['she', 'her', 'her'] : ['he', 'him', 'his'];
@@ -70,7 +70,7 @@ export function famText(s, text, p) {
     .replaceAll('{sam}', sam?.name || 'Your sibling').replaceAll('{They}', cap(sp[0])).replaceAll('{they}', sp[0])
     .replaceAll('{them}', sp[1]).replaceAll('{their}', sp[2]).replaceAll('{s}', 's').replaceAll('{are}', 'is')
     .replaceAll('{kid}', k?.name || 'Your kid').replaceAll('{kthey}', kp[0]).replaceAll('{kthem}', kp[1]).replaceAll('{ktheir}', kp[2])
-    .replaceAll('{amt}', fmtUsd(p.amt || 0)).replaceAll('{parent}', s.day % 2 ? 'Mom' : 'Dad');
+    .replaceAll('{amt}', fmtUsd(p.amt || 0)).replaceAll('{name}', p.name || '').replaceAll('{parent}', s.day % 2 ? 'Mom' : 'Dad');
 }
 
 /** Rent day rescue (once a run, first 5 years): Dad wires $2,000, repaid over 6 months. @param {State} s @param {number} rent */
@@ -153,7 +153,7 @@ export function familyMonth(s) {
       sam.owed = sam.owed.filter((x) => x !== o);
       if (chance(rs, s.nodes.CH14 ? 0.8 : 0.5)) { addIncome(s, o.amt, `${sam.name} paid you back`); queue(s, 'samrepay', { amt: o.amt }); }
     }
-    if (!sam.jobAsked && !sam.hired && s.fin.biz.length > 0 && chance(rs, 0.1)) { sam.jobAsked = true; queue(s, 'samjob'); }
+    if (!sam.jobAsked && !sam.hired && s.empire.chains.length > 0 && chance(rs, 0.1)) { sam.jobAsked = true; queue(s, 'samjob'); }
     if (!sam.invAsked && net >= cpx(s, T.SAM_INVEST_NW) && chance(rs, 0.1)) {
       sam.invAsked = true;
       queue(s, 'saminv', { amt: cpx(s, 1000000 + Math.round(rand(rs) * 9000000)) });
@@ -227,7 +227,13 @@ export function familyAct(s, act, ev) {
       s.life.mood = clamp(s.life.mood - 15);
       break;
     case 'samLend': if (sam) { payBill(s, ev.amt, `Loan to ${sam.name}`); sam.owed.push({ amt: ev.amt, day: s.day }); } break;
-    case 'samHire': if (sam) sam.hired = true; break;
+    case 'samHire':
+      if (sam) {
+        sam.hired = true;
+        const c = s.empire.chains[0];
+        if (c) c.managers.push({ name: sam.name, skill: 3 + Math.floor(rand(s.rng.life) * 5), sam: true });
+      }
+      break;
     case 'samInvest': if (sam) { s.cash += ev.amt; sam.inv = { amt: ev.amt, eq0: Math.max(1, equity(s)), day: s.day }; } break;
     case 'samCover': if (sam?.inv) { payBill(s, ev.amt, `Covering ${sam.name}'s loss`); sam.inv.eq0 = Math.max(1, equity(s)); } break;
     case 'samOut': if (sam) { sam.out = true; samReturn(s); } break;

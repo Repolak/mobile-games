@@ -90,7 +90,7 @@ const freshSeed = () => (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
 export function start() {
   /** @type {UiState} */
   const ui = {
-    tab: 'market', pview: 'pos', city: 'jobs', money: 'bank', bet: 2000, sym: 'MKT', tf: '1H', ov: { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }, speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false, mePage: 0,
+    tab: 'market', pview: 'pos', city: 'jobs', money: 'bank', emp: 'office', bet: 2000, sym: 'MKT', tf: '1H', ov: { vol: true, value: true, cone: true, alerts: true, hype: true, ma: false }, speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false, mePage: 0,
     ...(readJson(UI_KEY) || {}), sheet: null, confirm: null,
   };
   ui.paused = false;
@@ -126,7 +126,7 @@ export function start() {
       saveGame(); ctx.saveUi(); mountTab();
     },
     saveUi() {
-      write(UI_KEY, JSON.stringify({ v: 3, ov: ui.ov, tab: ui.tab, pview: ui.pview, city: ui.city, money: ui.money, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone, mePage: ui.mePage }));
+      write(UI_KEY, JSON.stringify({ v: 3, ov: ui.ov, tab: ui.tab, pview: ui.pview, city: ui.city, money: ui.money, emp: ui.emp, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone, mePage: ui.mePage }));
     },
   };
   // Local testing only: ?dev exposes the game to the console.
@@ -173,6 +173,7 @@ export function start() {
     cur = screens[ui.tab] || screens.market;
     screenEl.innerHTML = '';
     /** @type {any} */ (screenEl)._h = undefined;
+    /** @type {any} */ (screenEl)._tapOff?.abort();
     screenEl.scrollTop = 0;
     screenEl.classList.toggle('fit', ui.tab === 'market');
     screenEl.classList.toggle('paged', ui.tab === 'me');

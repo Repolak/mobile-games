@@ -99,7 +99,7 @@ export const LIFE_EVENTS = [
     choices: [{ label: 'Book it ($600)', fx: { bank: -60000, love: 12, mood: 12, stress: -15 } }, { label: 'Maybe next month', fx: { love: -5 } }],
   },
   {
-    id: 'breakin', w: 2, when: (s) => s.fin.biz.length > 0, text: 'Someone broke into one of your businesses overnight.',
+    id: 'breakin', w: 2, when: (s) => s.empire.chains.length > 0, text: 'Someone broke into one of your businesses overnight.',
     choices: [{ label: 'Fix it fast ($1,200)', fx: { bank: -120000, stress: 4 } }, { label: 'Cheap fix ($400)', fx: { bank: -40000, stress: 8, mood: -4 } }],
   },
   {

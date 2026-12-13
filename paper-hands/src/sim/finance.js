@@ -2,9 +2,10 @@
 /** Savings, credit score, loans, car, property and businesses. Money in int cents. */
 import { T } from './tuning.js';
 import { chance, normal, rand } from './rng.js';
-import { CARS, PROPERTIES, BUSINESSES, BIZ_MAX_LEVEL, BIZ_LEVEL_MULT } from '../content/assets.js';
+import { CARS, PROPERTIES } from '../content/assets.js';
 import { msg, payBill, addIncome, fmtUsd, clamp, clampS, luxValue } from './life.js';
 import { cpi, cpx } from './progression.js';
+import { empireValue } from './empire.js';
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {import('./state.js').Loan} Loan */
@@ -18,11 +19,9 @@ export const carPrice = (s, base) => Math.round(cpx(s, base) * (s.nodes.CH8 ? 0.
 /** Home price today: × the housing index, Negotiator (HU8) −5%. @param {State} s @param {number} base */
 export const homePrice = (s, base) => Math.round(base * s.fin.hpi * (s.nodes.HU8 ? 0.95 : 1));
 /** Business price today: × CPI, Negotiator (HU8) −5%. @param {State} s @param {number} base */
-export const bizPrice = (s, base) => Math.round(cpx(s, base) * (s.nodes.HU8 ? 0.95 : 1));
 /** Monthly home upkeep: 1% of its value a year. @param {{value:number}} h */
 export const homeUpkeep = (h) => Math.round(h.value * 0.01 / 12);
 /** @param {string} id */
-export const bizDef = (id) => BUSINESSES.find((b) => b.id === id);
 /** The owned home you live in, if any. @param {State} s */
 export const ownHome = (s) => (s.fin.home ? propDef(s.fin.home) || null : null);
 
@@ -77,9 +76,8 @@ export const loanTotal = (s) => s.fin.loans.reduce((a, l) => a + l.bal, 0);
 /** @param {State} s */
 export const homesValue = (s) => s.fin.homes.reduce((a, h) => a + h.value, 0);
 /** @param {State} s */
-export const bizValue = (s) => s.fin.biz.reduce((a, b) => a + Math.round(b.invested * T.BIZ_RESALE), 0);
 /** Everything outside the bank and broker: savings, car, homes, businesses. @param {State} s */
-export const assetValue = (s) => s.fin.savings + (s.fin.car ? s.fin.car.value : 0) + homesValue(s) + bizValue(s) + luxValue(s);
+export const assetValue = (s) => s.fin.savings + (s.fin.car ? s.fin.car.value : 0) + homesValue(s) + luxValue(s) + empireValue(s);
 
 /** Pay a loan down early. @param {State} s @param {number} id @param {number} amt */
 export function payLoan(s, id, amt) {
@@ -94,11 +92,10 @@ export function payLoan(s, id, amt) {
 }
 
 /** Remove the loan tied to an asset and return what was owed. @param {State} s @param {string} asset */
-function closeAssetLoan(s, asset) {
-  const l = s.fin.loans.find((x) => x.asset === asset);
-  if (!l) return 0;
-  s.fin.loans = s.fin.loans.filter((x) => x !== l);
-  return l.bal;
+export function closeAssetLoan(s, asset) {
+  const ls = s.fin.loans.filter((x) => x.asset === asset);
+  s.fin.loans = s.fin.loans.filter((x) => x.asset !== asset);
+  return ls.reduce((a, l) => a + l.bal, 0);
 }
 
 /** @param {State} s @param {string} id @param {boolean} loan */
@@ -195,53 +192,6 @@ export function rentOut(s, id, on) {
   return null;
 }
 
-/** @param {State} s @param {string} id */
-export function buyBiz(s, id) {
-  const b = bizDef(id);
-  if (!b) return 'Unknown business';
-  if (s.fin.biz.some((x) => x.id === id)) return 'You already own one';
-  const price = bizPrice(s, b.price);
-  if (price > s.bank) return 'Not enough in the bank';
-  payBill(s, price, b.name);
-  s.fin.biz.push({ id, level: 1, invested: price, last: 0 });
-  msg(s, 'good', `You own a ${b.name.toLowerCase()} business! Profits arrive on the 1st.`);
-  return null;
-}
-
-/** Cost to grow a business one level. @param {{id:string, level:number}} x */
-export function bizUpCost(s, x) {
-  const b = bizDef(x.id);
-  return b ? Math.round(b.price * 0.75 * x.level * cpi(s)) : 0;
-}
-
-/** @param {State} s @param {string} id */
-export function upBiz(s, id) {
-  const x = s.fin.biz.find((y) => y.id === id);
-  if (!x) return "You don't own that";
-  if (x.level >= BIZ_MAX_LEVEL) return 'Already at the top level';
-  const cost = bizUpCost(s, x);
-  if (cost > s.bank) return 'Not enough in the bank';
-  payBill(s, cost, 'Business expansion');
-  x.level++;
-  x.invested += cost;
-  msg(s, 'good', 'Business expanded!');
-  return null;
-}
-
-/** @param {State} s @param {string} id */
-export function sellBiz(s, id) {
-  const x = s.fin.biz.find((y) => y.id === id);
-  if (!x) return "You don't own that";
-  addIncome(s, Math.round(x.invested * T.BIZ_RESALE), 'Sold a business');
-  s.fin.biz = s.fin.biz.filter((y) => y !== x);
-  return null;
-}
-
-/** Expected monthly profit (before luck). @param {{id:string, level:number}} x */
-export function bizProfit(s, x) {
-  const b = bizDef(x.id);
-  return b ? Math.round(b.profit * BIZ_LEVEL_MULT[x.level - 1] * cpi(s)) : 0;
-}
 
 /** Savings deposit (+) or withdrawal (−). @param {State} s @param {number} amt */
 export function moveSavings(s, amt) {
@@ -297,15 +247,6 @@ export function monthly(s) {
       if (chance(rs, 0.08)) msg(s, 'bad', `Your ${p.name.toLowerCase()} sat empty this month.`);
       else addIncome(s, Math.round(p.rent * Math.sqrt(f.hpi)), `Rent from your ${p.name.toLowerCase()}`);
     }
-  }
-
-  for (const x of f.biz) {
-    const b = bizDef(x.id);
-    if (!b) continue;
-    const p = Math.round(bizProfit(s, x) * (s.nodes.HU6 ? 1.15 : 1) * (1 + normal(rs) * b.sd));
-    x.last = p;
-    if (p >= 0) addIncome(s, p, `${b.name} profit`);
-    else payBill(s, -p, `${b.name} loss`);
   }
 
   // Credit score: late payments and card debt hurt, a clean month helps.
