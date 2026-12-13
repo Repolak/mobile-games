@@ -4,6 +4,7 @@ import { T } from './tuning.js';
 import { chance, pick } from './rng.js';
 import { NAMES, TRAITS, TRAIT_IDS } from '../content/social.js';
 import { msg, payBill, addIncome, clamp, fmtUsd, clampS } from './life.js';
+import { cpx } from './progression.js';
 
 /** @typedef {import('./state.js').State} State */
 
@@ -11,7 +12,10 @@ import { msg, payBill, addIncome, clamp, fmtUsd, clampS } from './life.js';
 const pct = (v) => Math.max(0, Math.min(100, Math.round(v * 10) / 10));
 
 /** Cost of a date night with your partner. @param {State} s */
-export const dateCost = (s) => (s.social.partner?.trait === 'spender' ? 15000 : 6000);
+export const dateCost = (s) => (s.social.partner?.trait === 'spender' ? 9600 : 8000);
+
+/** Partner support (DESIGN §12.1): love/100, ×1.5 with Power Couple (CH20); 0 when single. @param {State} s */
+export const partnerSup = (s) => { const p = s.social.partner; return p ? (p.love / 100) * (s.nodes.CH20 ? 1.5 : 1) : 0; };
 
 /** Evening: go out and maybe meet someone. @param {State} s */
 export function goOut(s) {
@@ -63,7 +67,7 @@ export function partnerAct(s, act, big) {
     if (p.stage === 'married') return 'Already married';
     if (p.stage !== 'living') return 'Live together first';
     if (p.love < 80) return `${p.name} isn't ready yet (needs love 80)`;
-    const cost = big ? T.WEDDING_BIG : T.WEDDING_SMALL;
+    const cost = cpx(s, big ? T.WEDDING_BIG : T.WEDDING_SMALL);
     if (cost > s.bank) return `The wedding costs ${fmtUsd(cost)}. Not enough in the bank.`;
     payBill(s, cost, big ? 'Big wedding' : 'Small wedding');
     p.stage = 'married';
@@ -77,19 +81,12 @@ export function partnerAct(s, act, big) {
   return 'Unknown';
 }
 
-/** @param {State} s @param {string} text */
-function endRelationship(s, text) {
+/** Low-risk breakups (DESIGN §12.1): no money split. @param {State} s @param {string} text @param {number} [hit] */
+function endRelationship(s, text, hit = 25) {
   const p = s.social.partner;
   if (!p) return;
-  if (p.stage === 'married') {
-    const half = Math.round((Math.max(0, s.bank) + s.fin.savings) / 2);
-    const fromSavings = Math.min(s.fin.savings, Math.round(s.fin.savings / 2));
-    s.fin.savings -= fromSavings;
-    payBill(s, half - fromSavings + T.DIVORCE_FEE, 'Divorce settlement and lawyers');
-    text += ` The divorce costs you ${fmtUsd(half + T.DIVORCE_FEE)}.`;
-  }
   s.social.partner = null;
-  s.life.mood = clamp(s.life.mood - 25);
+  s.life.mood = clamp(s.life.mood - hit);
   s.life.stress = clampS(s, s.life.stress + 15);
   msg(s, 'bad', text);
   s.today.notes.push('Breakup');
@@ -110,7 +107,11 @@ export function nightly(s) {
   p.love = pct(p.love + d);
   s.life.mood = clamp(s.life.mood + (p.love > 60 ? 0.6 : p.love < 30 ? -0.5 : 0.2));
   if (p.love < 30 && s.life.stress > 0) s.life.stress = clampS(s, s.life.stress + 0.5);
-  if (p.love <= 8) endRelationship(s, `${p.name} left you. Things had been bad for a while.`);
+  // Support: stress −3 a day at full love.
+  s.life.stress = clampS(s, s.life.stress - 3 * partnerSup(s));
+  // Love under 10 for 8 weeks: they leave.
+  p.low = p.love < 10 ? (p.low || 0) + 1 : 0;
+  if (p.low >= 56) endRelationship(s, `${p.name} left you. Things had been bad for a while.`, 30);
 }
 
 /** On the 1st: what your partner thinks of this month, and household money. @param {State} s */
@@ -133,5 +134,5 @@ export function monthlyPartner(s) {
     if (d < 0) msg(s, 'bad', `${p.name} is unhappy: they hate ${TRAITS[p.trait].hates}.`);
   }
   s.social.lastSavings = s.fin.savings;
-  if (p.stage === 'married') addIncome(s, T.PARTNER_INCOME, `Household money from ${p.name}`);
+  if (p.stage === 'married') addIncome(s, cpx(s, T.PARTNER_INCOME), `Household money from ${p.name}`);
 }

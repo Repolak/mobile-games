@@ -17,7 +17,7 @@ import { goOut, dateNight, seeFriends, dateCost } from './people.js';
 /** @param {number} v */
 export const clamp = (v) => Math.max(0, Math.min(100, Math.round(v * 10) / 10));
 /** Energy cap: 100, or 110 with Cold Showers (NV3); −20 while health is under 30. @param {State} s */
-export const eMax = (s) => (s.nodes.NV3 ? 110 : 100) - (s.life.health < T.SICK_HEALTH ? 20 : 0);
+export const eMax = (s) => (s.nodes.NV3 ? 110 : 100) - (s.life.health < T.SICK_HEALTH ? 20 : 0) + (s.dynasty?.traits.includes('tough') ? 10 : 0);
 /** Stress cap and burnout point: 100, or 115 with Iron Stomach (NV13). @param {State} s */
 export const sMax = (s) => (s.nodes.NV13 ? 115 : 100);
 /** @param {State} s @param {number} v */

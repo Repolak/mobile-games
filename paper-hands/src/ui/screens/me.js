@@ -9,6 +9,10 @@ import { netWorth } from '../../sim/portfolio.js';
 import { dateOf, fmtDate } from '../../sim/clock.js';
 import { T } from '../../sim/tuning.js';
 import { makePager } from '../pager.js';
+import { ageOf } from '../../sim/family.js';
+import { PERKS } from '../../content/family.js';
+import { readLegacy, buyPerk, refundPerks } from '../legacy.js';
+import { ENDINGS } from '../../sim/progression.js';
 import { onTap, setHtml, bar } from '../dom.js';
 import { esc, usd } from '../fmt.js';
 
@@ -16,7 +20,7 @@ import { esc, usd } from '../fmt.js';
 /** @typedef {import('../../sim/state.js').State} State */
 /** @typedef {import('../../content/tree.js').Branch} Branch */
 
-const NAMES = ['Profile', ...BRANCHES.map((b) => b.name), 'Dreams'];
+const NAMES = ['Profile', ...BRANCHES.map((b) => b.name), 'Dreams', 'Legacy'];
 /**
  * Node ids per branch: 5 rows (tiers) × 5 columns. A node with a prerequisite sits under it
  * when that column is free, so the lines stay short and straight.
@@ -71,7 +75,8 @@ export function meScreen() {
   /** @type {Record<string, string>} */ const sel = {};
   let dreamTier = 'Starter';
   let dreamPage = 0;
-  const keys = ['', '', '', '', '', ''];
+  let hallPage = 0;
+  const keys = ['', '', '', '', '', '', ''];
 
   return {
     /** @param {HTMLElement} r @param {Ctx} ctx */
@@ -90,6 +95,9 @@ export function meScreen() {
         else if (a === 'dreams') pager.go(5);
         else if (a === 'dtier') { dreamTier = v; dreamPage = 0; keys.fill(''); }
         else if (a === 'dpage') { dreamPage = Math.max(0, dreamPage + Number(v)); keys.fill(''); }
+        else if (a === 'perk') { const e = buyPerk(v); if (e) ctx.toast(e, 'bad'); keys.fill(''); }
+        else if (a === 'refund') { refundPerks(); keys.fill(''); }
+        else if (a === 'hpage') { hallPage = Math.max(0, hallPage + Number(v)); keys.fill(''); }
         else if (a === 'respec') {
           const cost = respecCost(netWorth(ctx.S));
           ctx.confirm(`Refund every skill point for ${usd(cost)} from your bank? Once per game year.`, () => ctx.dispatch({ type: 'respec' }));
@@ -110,7 +118,8 @@ export function meScreen() {
         const el = pager.pages[j];
         if (j === 0) setHtml(el, profileHtml(S));
         else if (j <= 4) setHtml(el, branchHtml(S, BRANCHES[j - 1].id, sel));
-        else setHtml(el, dreamsHtml(S, dreamTier, dreamPage, (p) => { dreamPage = p; }));
+        else if (j === 5) setHtml(el, dreamsHtml(S, dreamTier, dreamPage, (p) => { dreamPage = p; }));
+        else setHtml(el, legacyHtml(hallPage, (p) => { hallPage = p; }));
       }
     },
   };
@@ -131,7 +140,7 @@ function profileHtml(S) {
       <div class="me-xp">
         <div class="row small"><span>XP</span><span class="num">${p.xp.toLocaleString()} / ${need.toLocaleString()}</span></div>
         ${bar((p.xp / need) * 100, 'xp')}
-        <div class="row small muted"><span>Age ${T.START_AGE + d.year - 1}</span><span>Reputation <b class="num">${Math.round(p.rep)}</b></span></div>
+        <div class="row small muted"><span>Age ${ageOf(S)}</span><span>Reputation <b class="num">${Math.round(p.rep)}</b></span></div>
       </div>
     </div>
     <button class="me-pts ${p.points ? 'hot' : ''}" data-act="branch:CS">${p.points ? `<b>${p.points}</b> skill point${p.points > 1 ? 's' : ''} to spend` : 'No points to spend. Level up to earn one.'}</button>
@@ -205,5 +214,30 @@ function dreamsHtml(S, tier, page, setPage) {
     <div class="dgrid">${cards}</div>
     <div class="pfoot">${pages > 1 ? `<button data-act="dpage:-1" ${page === 0 ? 'disabled' : ''}>‹</button><span class="num">${page + 1}/${pages}</span><button data-act="dpage:1" ${page >= pages - 1 ? 'disabled' : ''}>›</button>` : ''}</div>
     <p class="small muted center">A tier opens once you finish 3 dreams of the tier before it.</p>
+  </div>`;
+}
+
+const HALL_PER_PAGE = 5;
+
+/** Legacy page: LP bank, perks for the next run, Hall of Fame (paged). @param {number} page @param {(p: number) => void} setPage */
+function legacyHtml(page, setPage) {
+  const g = readLegacy();
+  const perks = PERKS.map((p) => {
+    const have = g.next[p.id] || 0;
+    return `<div class="lrow"><span><b>${esc(p.name)}</b> <span class="num">${have}/${p.max}</span><br><span class="small muted">${esc(p.text)} a rank</span></span>
+      <button class="ghost" data-act="perk:${p.id}" ${have >= p.max || g.lp < p.cost ? 'disabled' : ''}>${p.cost} LP</button></div>`;
+  }).join('');
+  const pages = Math.max(1, Math.ceil(g.hall.length / HALL_PER_PAGE));
+  if (page >= pages) { page = pages - 1; setPage(page); }
+  const hall = g.hall.slice(page * HALL_PER_PAGE, (page + 1) * HALL_PER_PAGE).map((h, i) => `<div class="lrow"><span><b>#${page * HALL_PER_PAGE + i + 1}</b> ${usd(h.peak)} peak<br><span class="small muted">${h.gen} gen · ${h.dreams} dreams · age ${h.age} · ${esc((/** @type {any} */ (ENDINGS))[h.reason] || h.reason)}</span></span><span class="num amber">+${h.lp}</span></div>`).join('');
+  const queued = Object.values(g.next).some((n) => n > 0);
+  return `<div class="me-legacy">
+    <div class="row"><b>Legacy points</b><b class="num amber">${g.lp}</b></div>
+    <p class="small muted">Earned when a run ends. Perks you buy apply to your next new game.</p>
+    <div class="list">${perks}</div>
+    ${queued ? '<button class="link small" data-act="refund">Refund queued perks</button>' : ''}
+    <h3>Hall of Fame</h3>
+    <div class="list">${hall || '<p class="small muted">No finished runs yet.</p>'}</div>
+    <div class="pfoot">${pages > 1 ? `<button data-act="hpage:-1" ${page === 0 ? 'disabled' : ''}>‹</button><span class="num">${page + 1}/${pages}</span><button data-act="hpage:1" ${page >= pages - 1 ? 'disabled' : ''}>›</button>` : ''}</div>
   </div>`;
 }

@@ -8,8 +8,9 @@ import { initTicker } from './market.js';
 import { pregenHistory, beginDay } from './day.js';
 import { newWeek } from './gamble.js';
 import { TEAMS } from '../content/social.js';
+import { newFamily, applyPerks } from './family.js';
 
-export const SCHEMA = 14;
+export const SCHEMA = 15;
 
 /**
  * @typedef {Object} TickerState
@@ -172,7 +173,11 @@ export const SCHEMA = 14;
  * @property {Life} life
  * @property {'work'|'sick'|'part'|'trader'|'hospital'} schedule
  * @property {number} slots
- * @property {{id:string, sym:string|null}|null} pendingEvent
+ * @property {{id:string, sym:string|null, amt?:number, kid?:number}|null} pendingEvent
+ * @property {{id:string, sym:string|null, amt:number, kid:number}[]} queue family events waiting their turn
+ * @property {import('./family.js').Family} family parents, sibling, kids (DESIGN §12)
+ * @property {import('./family.js').Dynasty} dynasty generation, birth day, peak net worth, traits
+ * @property {{insolvent:number, wipe:number, misses:number[]}} risk run-ending counters (DESIGN §13.2)
  * @property {Record<string, number>} cooldowns
  * @property {Today} today
  * @property {Object|null} summary
@@ -201,8 +206,12 @@ export const SCHEMA = 14;
  * @property {{sym:string, setup:string, dir:number, p:number, tgt:number, px:number, at:number, end:number, hit:number}[]} alerts setup alerts fired (hit: -1 open, 0 miss, 1 hit)
  */
 
-/** @param {number} seed @returns {State} */
-export function newGame(seed) {
+/**
+ * @param {number} seed
+ * @param {Record<string, number>} [perks] legacy perks bought for this run (DESIGN §13.3)
+ * @returns {State}
+ */
+export function newGame(seed, perks = {}) {
   /** @type {State} */
   const s = {
     schema: SCHEMA,
@@ -256,10 +265,15 @@ export function newGame(seed) {
     alerts: [],
     ...lifeExtras(),
   };
+  s.dynasty = { gen: 1, born: -T.START_AGE * 365, peak: 0, traits: [], inherit: 0 };
+  s.family = newFamily(s);
+  s.queue = [];
+  s.risk = { insolvent: 0, wipe: -1, misses: [] };
   for (const id of TICKER_IDS) s.tickers[id] = initTicker(s.defs[id]);
   pregenHistory(s, T.HISTORY_DAYS);
   // Meme coins start the game hyped (history cools everything down).
   for (const id of s.ids) if (s.defs[id].h0 > 30) s.tickers[id].H = s.defs[id].h0;
+  applyPerks(s, perks);
   newWeek(s);
   beginDay(s);
   s.msgs = [];
@@ -312,6 +326,14 @@ const MIGRATIONS = {
     if (s.life.housing === 'house') s.life.housing = 'loft';
     if (s.life.upgrades.monitor) { s.gear.monitors = Math.max(s.gear.monitors, 1); delete s.life.upgrades.monitor; }
     Object.assign(s.life, { saved: 0, lux: [], past: null, vacation: false, given: { q: -1, rep: 0 } });
+  },
+  /** 14 → 15: family, dynasty, endless run and the new endings (M7). */
+  14: (/** @type {any} */ s) => {
+    s.dynasty = { gen: 1, born: -T.START_AGE * 365, peak: Math.max(0, ...s.history), traits: [], inherit: 0 };
+    s.family = newFamily(s);
+    s.queue = [];
+    s.risk = { insolvent: 0, wipe: -1, misses: [] };
+    if (s.pendingEvent && s.pendingEvent.id === 'family') s.pendingEvent = null;
   },
 };
 

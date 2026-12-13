@@ -5,6 +5,8 @@ import { HOUSING, FOOD, UPGRADES, ACTIONS, RIGS, FEEDS, LUXURY, VACATIONS } from
 import { lifeRating, cpx } from '../../sim/progression.js';
 import { housingOf, rentOf, needWhy, tilted, isWeekend, luxPrice } from '../../sim/life.js';
 import { dateCost } from '../../sim/people.js';
+import { ageOf, kidAge, handoffWhy, estateTax, samValue } from '../../sim/family.js';
+import { KID_TRAITS } from '../../content/family.js';
 import { upcomingHtml } from '../upcoming.js';
 import { dateOf } from '../../sim/clock.js';
 import { usd, usdShort, esc } from '../fmt.js';
@@ -38,6 +40,10 @@ export function lifeScreen() {
         else if (a === 'sound') { setMuted(!isMuted()); lastKey = ''; }
         else if (a === 'new') ctx.confirm('Start a new run? This one is lost.', () => ctx.newGame());
         else if (a === 'sleep') ctx.dispatch({ type: 'sleep' });
+        else if (a === 'heir') {
+          const k = ctx.S.family.kids[Number(v)];
+          ctx.confirm(`Hand everything to ${k.name}? Estate tax: ${usd(estateTax(ctx.S))}. You retire and ${k.name} plays on.`, () => ctx.dispatch({ type: 'handoff', kid: Number(v) }));
+        }
       });
     },
     unmount() {},
@@ -82,7 +88,7 @@ export function lifeScreen() {
         ${stat('Stress', l.stress, 'st', l.stress >= 80 ? 'Burnout risk!' : '')}
         ${stat('Health', l.health, 'he', l.health < 30 ? 'Sleep helps less' : '')}
         ${stat('Mood', l.mood, 'mo', '')}
-        <div class="row small muted"><span>Age ${T.START_AGE + d.year - 1}</span><span>Life rating ${lifeRating(S)}</span></div>
+        <div class="row small muted"><span>Age ${ageOf(S)}${S.dynasty.gen > 1 ? ` · Generation ${S.dynasty.gen}` : ''}</span><span>Life rating ${lifeRating(S)}</span></div>
       </div>`;
 
 
@@ -122,7 +128,32 @@ export function lifeScreen() {
 
       const settings = `<div class="panel row"><button data-act="sound">${isMuted() ? 'Sound: off' : 'Sound: on'}</button><button data-act="new">New game</button></div>`;
 
-      setHtml(root, upcomingHtml(S) + tonight + stats + debt + home + food + shop + settings);
+      setHtml(root, upcomingHtml(S) + tonight + stats + familyHtml(S) + debt + home + food + shop + settings);
     },
   };
+}
+
+/** Family panel: partner, kids, parents, Sam, and the handoff. @param {import('../../sim/state.js').State} S */
+function familyHtml(S) {
+  const f = S.family;
+  const p = S.social.partner;
+  const rows = [];
+  if (p) rows.push(`<div class="lrow"><b>${esc(p.name)}</b><span class="small muted">${p.stage === 'married' ? 'Married' : p.stage === 'living' ? 'Living together' : 'Dating'} · love ${Math.round(p.love)}</span></div>`);
+  const why = handoffWhy(S);
+  for (const [i, k] of f.kids.entries()) {
+    const a = kidAge(S, k);
+    const traits = k.traits.map((t) => KID_TRAITS[/** @type {keyof typeof KID_TRAITS} */ (t)]?.name).join(', ');
+    const heir = !why && a >= T.HEIR_AGE ? `<button class="ghost" data-act="heir:${i}">Hand off</button>` : '';
+    rows.push(`<div class="lrow"><span><b>${esc(k.name)}</b> · ${a}${k.school ? ' · private school' : ''}<br><span class="small muted">${esc(traits || 'No traits yet')}</span></span>${heir}</div>`);
+  }
+  if (f.due >= 0) rows.push(`<div class="lrow"><b>Baby on the way</b><span class="small muted">${Math.max(0, Math.ceil((f.due - S.day) / 30))} months</span></div>`);
+  const par = f.parents;
+  rows.push(`<div class="lrow"><b>${par.elder ? 'The old you' : 'Parents'}</b><span class="small muted">${par.gone ? 'Passed away' : par.care === 'movein' ? 'Living with you' : par.care ? 'In care' : par.pay ? 'Retired with your help' : par.loan ? `You owe Dad ${usd(par.loan.left)}` : 'Doing fine'}</span></div>`);
+  const sam = f.sam;
+  if (sam) {
+    const st = sam.out ? 'Not speaking' : sam.inv ? `You manage ${usd(samValue(S))} for ${sam.g === 'f' ? 'her' : 'him'}` : sam.hired ? 'Works for you' : sam.owed.length ? `Owes you ${usd(sam.owed.reduce((a, o) => a + o.amt, 0))}` : 'Close';
+    rows.push(`<div class="lrow"><b>${esc(sam.name)}</b><span class="small muted">${st}</span></div>`);
+  }
+  const note = why && f.kids.some((k) => kidAge(S, k) >= T.HEIR_AGE) ? `<p class="small muted">${esc(why)}.</p>` : '';
+  return `<div class="panel"><b>Family</b><div class="list">${rows.join('')}</div>${note}</div>`;
 }

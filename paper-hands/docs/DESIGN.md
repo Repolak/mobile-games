@@ -1158,3 +1158,10 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M6: rehire only after quitting or a layoff (not after being fired), 80% odds at your old level within 365 days | §11.3 going back |
 | 2026-12-13 | M6: health under 30 makes work days sick days automatically and cuts max energy by 20 | §11.1 |
 | 2026-12-13 | M6: day pay stays yearly / 252 (trading days) | Never nerf jobs |
+| 2026-12-13 | M7: saves go to schema 15 (`family`, `dynasty`, `queue`, `risk`). Family events never roll at random: monthly chains queue them, and a queued event always takes the evening before random ones | Chains must fire reliably |
+| 2026-12-13 | M7: endless run. Endings are only insolvent, margin wipe, evicted (2 misses in 6 months while short) and retired; v1's 5-year end, debt bankruptcy and 3-burnouts end are gone (old saves keep their labels) | §13.2 |
+| 2026-12-13 | M7: margin wipe auto-covers from bank and savings when they can; only an uncoverable hole starts the 1-week timer | "can't cover within 1 week" |
+| 2026-12-13 | M7: estate tax shortfall after selling stocks becomes card debt (homes and businesses pass whole) | Keeps the heir's empire intact |
+| 2026-12-13 | M7: skill traits (Math Whiz, Risk Taker, Hustler, Charmer) give +2 unspent points each (not branch-locked); the heir also keeps your unspent points | Simple, still rewards raising kids |
+| 2026-12-13 | M7: Sam's investment follows your broker equity; it comes back after 2 years, or earlier if you can't cover a 30% loss | §12.3 investor |
+| 2026-12-13 | M7: legacy perks bought on the Legacy page are spent on the next new game; the LP bank and Hall of Fame live in `ph.legacy.v1` | §13.3 |

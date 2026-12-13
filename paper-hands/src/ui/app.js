@@ -9,7 +9,9 @@ import { careerOf, dayPay, jobTitle } from '../sim/career.js';
 import { upcomingHtml } from './upcoming.js';
 import { netWorth, equity } from '../sim/portfolio.js';
 import { skillLevel, lifeRating, ENDINGS } from '../sim/progression.js';
-import { eventDef, eventText } from '../sim/events.js';
+import { eventDef, eventText, eventChoices } from '../sim/events.js';
+import { ageOf } from '../sim/family.js';
+import { bankRun, readLegacy, takePerks } from './legacy.js';
 import { fmtDate, tickTime, dateOf } from '../sim/clock.js';
 import { usd, usdShort, signed, dir, esc } from './fmt.js';
 import { $, onTap, setHtml, setText, bar } from './dom.js';
@@ -117,7 +119,7 @@ export function start() {
     confirm(text, yes) { ui.confirm = { text, yes }; },
     newGame() {
       saveBest();
-      ctx.S = newGame(freshSeed());
+      ctx.S = newGame(freshSeed(), takePerks());
       ui.morningSeen = -1; ui.tab = 'market'; ui.sym = 'MKT';
       closeTrade(ctx);
       ctx.rev++;
@@ -134,6 +136,7 @@ export function start() {
   function saveBest() {
     const o = ctx.S.over;
     if (!o) return;
+    bankRun(ctx.S);
     const best = readJson(BEST_KEY) || [];
     best.push({ net: o.net, reason: o.reason, day: o.day, seed: ctx.S.seed });
     best.sort((/** @type {any} */ a, /** @type {any} */ b) => b.net - a.net);
@@ -205,7 +208,7 @@ export function start() {
   function renderHud() {
     const S = ctx.S;
     const d = dateOf(S.day);
-    setText($('h-date'), `${fmtDate(S.day)} · Age ${T.START_AGE + d.year - 1} · Lv ${S.prog.level}`);
+    setText($('h-date'), `${fmtDate(S.day)} · Age ${ageOf(S)} · Lv ${S.prog.level}`);
     const a = access(S);
     const time = S.phase === 'market' ? tickTime(S.tick) : S.phase === 'morning' ? '7:00' : S.phase === 'evening' ? 'Evening' : S.phase === 'summary' ? 'Night' : 'Over';
     setHtml($('h-time'), `${time} <span class="badge ${a.mode}">${esc(S.phase === 'market' ? a.why : S.phase === 'morning' ? 'Pre-market' : 'Closed')}</span>`);
@@ -329,7 +332,7 @@ export function start() {
     }
     if (kind === 'tut') {
       return `<h2>Paper Hands</h2>
-        <p>You're 22 with ${usdShort(T.START_BANK + T.START_BROKER)} to your name, a day job and rent to pay. You have five years.</p>
+        <p>You're 22 with ${usdShort(T.START_BANK + T.START_BROKER)} to your name, a day job and rent to pay. Get rich, raise a family, pass it on. Going broke ends the run.</p>
         <ul class="tut">
           <li><b>Your job runs during market hours.</b> Trade freely at lunch. Trading at your desk risks a warning. Three and you're fired.</li>
           <li><b>The City tab</b> has other jobs (night shifts free your days), school, the casino and dating.</li>
@@ -344,7 +347,7 @@ export function start() {
       const e = S.pendingEvent && eventDef(S.pendingEvent.id);
       if (!e) return '';
       return `<h2>Tonight</h2><p class="lead">${esc(eventText(S))}</p>
-        <div class="choices">${e.choices.map((c, i) => `<button class="wide" data-act="choice:${i}">${esc(c.label)}</button>`).join('')}</div>`;
+        <div class="choices">${eventChoices(S).map((c, i) => `<button class="wide" data-act="choice:${i}">${esc(c)}</button>`).join('')}</div>`;
     }
     if (kind === 'moment') return momentHtml(S);
     if (kind === 'summary') {
@@ -398,13 +401,18 @@ export function start() {
     if (kind === 'over') {
       const o = S.over;
       if (!o) return '';
-      const best = (readJson(BEST_KEY) || []).slice(0, 5);
-      return `<h2>${o.reason === 'done' ? 'Five years later' : 'Game over'}</h2>
+      bankRun(S);
+      const g = readLegacy();
+      return `<h2>${o.reason === 'retired' ? 'Retired' : 'The end'}</h2>
         <p class="lead">${esc(/** @type {any} */ (ENDINGS)[o.reason] || o.reason)}</p>
-        <div class="big-row"><span>Final net worth</span><b class="num">${usd(o.net)}</b></div>
+        <div class="big-row"><span>Peak net worth</span><b class="num">${usd(o.peak ?? o.net)}</b></div>
+        <div class="row"><span>Final net worth</span><b class="num">${usd(o.net)}</b></div>
+        <div class="row"><span>Generations</span><b>${o.gen ?? 1}</b></div>
+        <div class="row"><span>Dreams come true</span><b>${o.dreams ?? 0}</b></div>
+        <div class="row"><span>Age</span><b>${o.age ?? ''}</b></div>
         <div class="row"><span>Life rating</span><b>${lifeRating(S)}</b></div>
-        <div class="row"><span>Days played</span><b>${o.day + 1}</b></div>
-        ${best.length ? `<h3>Best runs</h3>${best.map((/** @type {any} */ b) => `<div class="row small"><span>${esc(b.reason)}</span><span class="num">${usd(b.net)}</span></div>`).join('')}` : ''}
+        <div class="big-row"><span>Legacy points earned</span><b class="num amber">+${o.lp ?? 0}</b></div>
+        <p class="small muted">You have ${g.lp} legacy points. Spend them on perks for the next run (Me tab, Legacy page).</p>
         <button class="wide big btn-buy" data-act="new">New game</button>`;
     }
     return '';

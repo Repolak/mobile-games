@@ -174,7 +174,9 @@ test('people: partner moves in and pays half the rent; breakup when love runs ou
   assert.ok(applyCommand(s, { type: 'partner', act: 'movein' }).ok);
   assert.equal(rentOf(s), Math.round(full / 2));
   s.social.partner.love = 5;
-  playDays(s, 2);
+  playDays(s, 20);
+  assert.ok(s.social.partner, 'low love: they stay a while (8 weeks)');
+  playDays(s, 60);
   assert.equal(s.social.partner, null);
 });
 

@@ -17,10 +17,10 @@ import { dateOf } from './clock.js';
 export const reqXp = (L) => Math.round(T.XP_REQ_BASE * (L + 1) ** T.XP_REQ_EXP);
 
 /** @param {State} s */
-export const skillLevel = (s) => s.prog.level;
+export const skillLevel = (s) => Math.max(s.prog.level, (s.dynasty?.gen || 1) > 1 ? 4 : 0);
 
 /** Level gate. @param {State} s @param {number} lv */
-export const has = (s, lv) => s.prog.level >= lv;
+export const has = (s, lv) => skillLevel(s) >= lv;
 
 /** Owns a skill tree node. @param {State} s @param {string} id */
 export const node = (s, id) => !!s.nodes[id];
@@ -49,6 +49,7 @@ export function gainXp(s, n, why) {
   const p = s.prog;
   let mult = 1;
   if (node(s, 'CH7')) mult += 0.1;
+  if (s.dynasty?.traits.includes('driven')) mult += 0.1;
   if (node(s, 'NV19') && s.day < p.boostUntil) mult += 0.5;
   const got = Math.round(n * mult);
   p.xp += got;
@@ -245,8 +246,11 @@ export function lifeRating(s) {
 }
 
 export const ENDINGS = {
+  insolvent: 'Insolvent. Four weeks deep in the red.',
+  margin: 'Margin wipe. The broker account stayed underwater.',
+  evicted: 'Evicted. Two missed rent payments in six months.',
+  retired: 'Retired at 75 with no heir. A quiet ending.',
   done: 'Five years are up.',
-  evicted: 'Evicted. Two missed rent payments.',
   bankrupt: 'Bankrupt. The debt got too big.',
   burnout: 'Burned out three times in one year.',
 };

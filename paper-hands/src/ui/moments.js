@@ -45,5 +45,10 @@ export function momentHtml(S) {
       <p class="small">+${d ? d.xp.toLocaleString() : 0} XP${d && d.pts ? ` · +${d.pts} point${d.pts > 1 ? 's' : ''}` : ''}${d && d.rep ? ` · +${d.rep} reputation` : ''}</p>
       ${ok('Keep climbing')}</div>`;
   }
+  if (m.kind === 'torch') {
+    return `<div class="moment dream"><p class="kicker">Passing the torch</p><h2>Generation ${S.dynasty.gen}</h2>
+      <p class="lead">You retire. Your heir takes the desk, the money and the family name.</p>
+      ${ok('Begin')}</div>`;
+  }
   return ok('OK');
 }

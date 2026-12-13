@@ -78,7 +78,7 @@ export function applyJob(s, id) {
   s.appliedDay = s.day;
   const lv = entryLevel(s, id);
   const back = s.life.past && s.life.past.career === id && lv === s.life.past.level && lv > 0;
-  const odds = back ? T.REHIRE_ODDS : 0.55 + (s.life.mood > 60 ? 0.1 : 0) + (lv > 0 ? 0.1 : 0) + (s.social.friends > 60 ? 0.05 : 0) + (s.nodes.HU2 ? 0.15 : 0) + (s.nodes.CH4 ? 0.1 : 0);
+  const odds = back ? T.REHIRE_ODDS : 0.55 + (s.life.mood > 60 ? 0.1 : 0) + (lv > 0 ? 0.1 : 0) + (s.social.friends > 60 ? 0.05 : 0) + (s.nodes.HU2 ? 0.15 : 0) + (s.nodes.CH4 ? 0.1 : 0) + 0.03 * (s.perks.name || 0);
   if (!chance(s.rng.life, odds)) {
     msg(s, 'bad', `${c.name}: they went with someone else. Try again tomorrow.`);
     return null;
@@ -127,7 +127,7 @@ export function afterWork(s) {
   j.worked++;
   j.days++;
   l.energy = clampE(s, l.energy - (part ? c.energy * 0.7 : c.energy) + carSave);
-  l.stress = clampS(s, l.stress + (part ? c.stress * 0.6 : c.stress));
+  l.stress = clampS(s, l.stress + (part ? c.stress * 0.6 : c.stress) * (s.dynasty?.traits.includes('calm') ? 0.9 : 1));
   let gain = (part ? 1 : 2) + (l.energy > 50 ? 1 : 0) + (l.mood > 60 ? 1 : 0) - (l.stress > 80 ? 2 : 0);
   if (s.today.notes.some((n) => n.startsWith('Caught'))) gain -= 6;
   j.perf = Math.max(0, Math.min(150, j.perf + (gain > 0 && s.nodes.HU10 ? gain * 1.3 : gain)));

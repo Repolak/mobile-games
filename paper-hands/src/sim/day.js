@@ -20,7 +20,8 @@ import { cpx } from './progression.js';
 import { afterWork, payday, eveningSlots } from './career.js';
 import { monthly, creditAdd } from './finance.js';
 import { playWeek, habitDecay } from './gamble.js';
-import { nightly, monthlyPartner } from './people.js';
+import { nightly, monthlyPartner, partnerSup } from './people.js';
+import { familyDay, familyMonth, rentRescue, riskCheck, missedRent, legacyPoints, ageOf, kidAge, handoff, traitMult } from './family.js';
 
 /** @typedef {import('./state.js').State} State */
 
@@ -51,18 +52,23 @@ const statSnap = (s) => ({ energy: s.life.energy, stress: s.life.stress, health:
 
 /** @param {State} s @param {string} reason */
 export function endRun(s, reason) {
-  s.over = { reason, day: s.day, net: netWorth(s) };
+  const net = netWorth(s);
+  s.dynasty.peak = Math.max(s.dynasty.peak, net);
+  s.over = {
+    reason, day: s.day, net, lp: legacyPoints(s, reason), gen: s.dynasty.gen, peak: s.dynasty.peak,
+    dreams: Object.keys(s.prog.dreams).length, age: ageOf(s),
+  };
   s.phase = 'over';
   s.orders = [];
 }
 
 /** Start of a calendar day: bills, paychecks, news, gaps. @param {State} s */
 export function beginDay(s) {
-  if (s.day >= T.RUN_DAYS) { endRun(s, 'done'); return; }
   const d = dateOf(s.day);
   const l = s.life;
   for (const t of s.transfers) { if (t.to === 'bank') s.bank += t.amt; else s.cash += t.amt; }
   s.transfers = [];
+  familyDay(s);
   s.today = {
     startNet: netWorth(s), eq0: equity(s), xferOut: 0, pnl: 0, bills: [], income: [], trades: 0, realized: 0, gamble: 0,
     stats0: statSnap(s), notes: [], xp: 0,
@@ -74,13 +80,20 @@ export function beginDay(s) {
   if (j && j.sickYear !== d.year) { j.sickYear = d.year; j.sickUsed = 0; }
   if (d.weekday === 0) feedWeek(s);
   // Past 50, health slips 2 points a year.
-  if (d.doy === 0 && d.year > 1 && T.START_AGE + d.year - 1 > 50) l.health = clamp(l.health - 2);
+  if (d.doy === 0 && d.year > 1 && ageOf(s) > 50) l.health = clamp(l.health - 2);
+  // Forced handoff at 75: the eldest kid of age takes over; no heir ends the run ("Retired").
+  if (ageOf(s) >= T.FORCED_AGE) {
+    const heir = s.family.kids.map((k, i) => ({ k, i })).filter(({ k }) => kidAge(s, k) >= T.HEIR_AGE).sort((a, b) => a.k.born - b.k.born)[0];
+    if (!heir) { endRun(s, 'retired'); return; }
+    handoff(s, heir.i, true);
+  }
   if (j && d.weekday === 5 && Math.floor(s.day / 7) % 2 === 1) payday(s);
   if (d.weekday === 5) playWeek(s);
 
   if (d.dom === 1) {
     worldMonth(s);
     const rent = rentOf(s);
+    if (rent > 0) rentRescue(s, rent);
     if (rent <= 0) l.missedRent = 0;
     else if (s.bank >= rent) {
       payBill(s, rent, 'Rent');
@@ -91,12 +104,13 @@ export function beginDay(s) {
       creditAdd(s, -60);
       msg(s, 'bad', `Missed rent (${fmtUsd(rent)})! Miss ${T.EVICT_MISSES} in a row and you're evicted.`);
       s.today.notes.push('Missed rent');
-      if (l.missedRent >= T.EVICT_MISSES) { endRun(s, 'evicted'); return; }
+      if (missedRent(s)) { endRun(s, 'evicted'); return; }
     }
     payBill(s, Math.round(cpx(s, T.UTILITIES) * thrift(s)), 'Phone and utilities');
     monthly(s);
     luxMonth(s);
     monthlyPartner(s);
+    familyMonth(s);
     if (s.debt > 0) {
       const interest = Math.round(s.debt * T.DEBT_RATE);
       s.debt += interest;
@@ -107,7 +121,8 @@ export function beginDay(s) {
     const gains = s.realized[String(d.year - 1)] || 0;
     if (gains > 0) payBill(s, Math.round(gains * T.TAX_RATE), `Tax on year ${d.year - 1} trading gains`);
   }
-  if (s.debt > T.BANKRUPT_DEBT && s.bank + s.fin.savings + equity(s) + pendingTransfers(s) < s.debt) { endRun(s, 'bankrupt'); return; }
+  const end = riskCheck(s);
+  if (end) { endRun(s, end); return; }
   if (s.debt > 0 && d.weekday === 0) msg(s, 'bad', `You owe ${fmtUsd(s.debt)} on your credit card (2% a month). Pay it on the Money tab.`);
   if (l.upgrades.coffee) l.energy = clampE(s, l.energy + 8);
 
@@ -185,7 +200,7 @@ function closeMarket(s) {
   if (pnl < 0) {
     // Steady Hands (NV1): −20%. Diamond Hands (NV10): the open-loser part −50%. Ice Veins (NV22): never past 80.
     const closed = Math.min(1, Math.max(0, -s.today.realized / -pnl));
-    const mult = (s.nodes.NV1 ? 0.8 : 1) * (s.nodes.NV10 ? closed + (1 - closed) * 0.5 : 1);
+    const mult = (s.nodes.NV1 ? 0.8 : 1) * (s.nodes.NV10 ? closed + (1 - closed) * 0.5 : 1) * traitMult.stress(s) * traitMult.loss(s);
     const add = Math.min(T.LOSS_STRESS_CAP, (T.LOSS_STRESS * -pnl * mult) / base);
     l.stress = clampS(s, s.nodes.NV22 ? Math.max(l.stress, Math.min(80, l.stress + add)) : l.stress + add);
     l.mood = clamp(l.mood - Math.min(10, (100 * -pnl) / base));
@@ -217,24 +232,26 @@ export function sleep(s) {
     payBill(s, cpx(s, T.HOSPITAL_BILL), 'Hospital');
     msg(s, 'bad', `Burnout! ${T.HOSPITAL_DAYS} days in hospital.`);
     s.today.notes.push('Burned out');
-    const recent = l.burnouts.filter((d) => d > s.day - 365);
-    if (recent.length >= T.BURNOUT_LIMIT) { endRun(s, 'burnout'); return null; }
   }
 
   l.health = clamp(l.health + f.health - (l.energy < 10 ? 1 : 0));
   // Sleep (DESIGN §11.1): energy back to 55 + home bonus + partner 5 − stress/5 (+ food); half the gain when sick.
-  const target = T.SLEEP_BASE + h.sleep + (sharing(s) ? T.SLEEP_PARTNER : 0) - l.stress / 5 + f.energy;
+  const target = T.SLEEP_BASE + h.sleep + T.SLEEP_PARTNER * partnerSup(s) - l.stress / 5 + f.energy;
   if (target > l.energy) l.energy = clampE(s, l.energy + (target - l.energy) * (l.health < T.SICK_HEALTH ? 0.5 : 1));
   l.stress = clampS(s, l.stress - T.SLEEP_CALM + h.stress - Math.max(0, (l.stress - T.STRESS_FLOOR) * T.STRESS_DECAY));
   if (s.debt > 0) l.stress = clampS(s, l.stress + 3);
   if (l.mood < 20) l.stress = clampS(s, l.stress + 3);
-  l.mood = clamp(l.mood + (Math.min(100, h.mood + luxMood(s)) + (s.nodes.CH5 ? 5 : 0) - l.mood) * T.MOOD_DRIFT - (l.stress > 70 ? 3 : 0));
+  const moodAim = Math.min(100, h.mood + luxMood(s)) + (s.nodes.CH5 ? 5 : 0) + 5 * partnerSup(s)
+    - (s.dynasty.traits.includes('restless') ? 5 : 0) - (s.day < s.family.grief ? 40 : 0);
+  l.mood = clamp(l.mood + (moodAim - l.mood) * T.MOOD_DRIFT - (l.stress > 70 ? 3 : 0));
   if (l.hospital > 0 && !s.today.notes.includes('Burned out')) l.hospital--;
   nightly(s);
   habitDecay(s);
   crisisNight(s);
 
   const net = netWorth(s);
+  s.dynasty.peak = Math.max(s.dynasty.peak, net);
+  if (s.dynasty.gen > 1 && net >= s.dynasty.inherit + cpx(s, 100000000)) s.flags.heirMillion = true;
   s.history.push(net);
   if (s.history.length > T.HISTORY_CAP) s.history.shift();
   updateRep(s, net);

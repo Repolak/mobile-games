@@ -5,6 +5,7 @@ import { HOUSING, FOOD, UPGRADES } from '../content/life.js';
 import { execute, bracketLegs } from './orders.js';
 import { equity, maintenance, shortMV, netWorth, futMargin } from './portfolio.js';
 import { skillLevel, buyNode, respec, cpi, cpx } from './progression.js';
+import { handoff } from './family.js';
 import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd, vacation, luxury, gear, donate } from './life.js';
 import { chooseEvent } from './events.js';
 import { openMarket, sleep, nextDay } from './day.js';
@@ -44,7 +45,7 @@ import { allIn, hedge } from './plays.js';
  *  | {type:'opt', act:'sell', id:number, qty:number}
  *  | {type:'node', id:string} | {type:'respec'}
  *  | {type:'seen'} | {type:'gear', kind:'rig'|'feed', lv:number} | {type:'lux', act:'buy'|'sell', id:string}
- *  | {type:'vacation', id:string} | {type:'donate', amt:number} | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
+ *  | {type:'vacation', id:string} | {type:'donate', amt:number} | {type:'handoff', kid:number} | {type:'ipo', id:string, amt:number} | {type:'allin', sym:string, side:'buy'|'sell'} | {type:'hedge'}} Command
  */
 
 /** @param {unknown} n */
@@ -155,6 +156,7 @@ function run(s, c) {
     case 'lux': return luxury(s, c.act, c.id);
     case 'vacation': return vacation(s, c.id);
     case 'donate': return donate(s, c.amt);
+    case 'handoff': return s.phase === 'evening' ? handoff(s, c.kid) : 'Hand off in the evening';
 
     case 'food': {
       if (!FOOD.some((f) => f.id === c.id)) return 'Unknown food';

@@ -122,8 +122,9 @@ test('save round-trips; v1 saves and newer saves are refused', () => {
   assert.throws(() => migrate({ ...old, schema: SCHEMA + 1 }), /newer/);
 });
 
-test('two missed rents in a row: evicted', () => {
+test('two missed rents in six months while broke: evicted', () => {
   const s = newGame(2);
+  s.family.parents.loaned = true; // no rescue from Dad
   s.life.job = null;
   s.bank = 0;
   s.cash = 0;
