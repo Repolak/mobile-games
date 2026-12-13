@@ -7,7 +7,7 @@
  */
 import { T } from './tuning.js';
 import { optionIds } from './listings.js';
-import { modelVar, ticksDone } from './forecast.js';
+import { modelVar, ticksDone, estimate, forecast } from './forecast.js';
 import { dateOf, isTradingDay } from './clock.js';
 import { skillLevel, tradeXp, first } from './progression.js';
 import { msg, clamp, fmtUsd, clampE } from './life.js';
@@ -42,8 +42,28 @@ export function daysLeft(s, exp) {
   return n + (isTradingDay(s.day) ? today : 0);
 }
 
+/** @type {Map<string, number>} */
+const FWD = new Map();
 /**
- * Fair value per share, in cents (float).
+ * Where the market maker expects the price at expiry (log move, partly weighted): they read the
+ * same dips and pops you do, so a crushed stock's calls are not on sale.
+ * @param {State} s @param {string} sym @param {number} days
+ */
+function fwdMove(s, sym, days) {
+  const t0 = ticksDone(s);
+  const h = Math.max(1, Math.round(days * T.MARKET_TICKS));
+  const key = `${s.day}|${t0}|${sym}|${h}`;
+  let m = FWD.get(key);
+  if (m === undefined) {
+    if (FWD.size > 5000) FWD.clear();
+    m = T.OPT_FWD_W * forecast(s, sym, h, estimate(s, sym, T.OPT_FWD_NOISE, t0), t0).mu;
+    FWD.set(key, m);
+  }
+  return m;
+}
+
+/**
+ * Fair value per share, in cents (float). Black-Scholes around the market maker's forward.
  * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp
  */
 export function fairValue(s, sym, kind, strike, exp) {
@@ -51,11 +71,16 @@ export function fairValue(s, sym, kind, strike, exp) {
   const days = daysLeft(s, exp);
   const intrinsic = kind === 'call' ? Math.max(0, S0 - strike) : Math.max(0, strike - S0);
   if (days <= 0) return intrinsic;
-  const v = dailyVol(s, sym, days) * T.OPT_VOL_MARKUP * Math.sqrt(days);
-  const d1 = (Math.log(S0 / strike) + (v * v) / 2) / v;
+  // Implied vol rises after a big day: the market maker expects more of the same.
+  const k = s.tickers[sym];
+  const z = k.pc ? Math.abs(Math.log(k.px / k.pc)) / T.CLASS_TARGET[s.defs[sym].cls] : 0;
+  const bump = Math.min(T.OPT_MOVE_IV_CAP, 1 + T.OPT_MOVE_IV * Math.max(0, z - 1));
+  const v = dailyVol(s, sym, days) * T.OPT_VOL_MARKUP * bump * Math.sqrt(days);
+  const F = S0 * Math.exp(fwdMove(s, sym, days));
+  const d1 = (Math.log(F / strike) + (v * v) / 2) / v;
   const d2 = d1 - v;
-  const call = S0 * ncdf(d1) - strike * ncdf(d2);
-  return kind === 'call' ? Math.max(intrinsic, call) : Math.max(intrinsic, call - S0 + strike);
+  const call = F * ncdf(d1) - strike * ncdf(d2);
+  return kind === 'call' ? Math.max(intrinsic, call) : Math.max(intrinsic, call - F + strike);
 }
 
 /** Bid and ask per contract (100 shares), int cents. @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp */

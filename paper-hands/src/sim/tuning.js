@@ -186,7 +186,13 @@ export const T = {
 
   // Options and penny stocks (the big swings)
   OPT_SKILL: 3,
-  OPT_VOL_MARKUP: 1.0,
+  /** Options are priced around this share of the model's expected move, read with this noise. */
+  OPT_FWD_W: 1,
+  OPT_FWD_NOISE: 0.01,
+  OPT_VOL_MARKUP: 1.1,
+  /** Implied vol +8% for each class-typical move beyond the first in today's move, up to 1.5×. */
+  OPT_MOVE_IV: 0.08,
+  OPT_MOVE_IV_CAP: 1.5,
   OPT_SPREAD: 0.05,
   OPT_MIN_EDGE: 500,
 

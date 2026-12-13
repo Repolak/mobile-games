@@ -17,27 +17,27 @@ Web games that run in Safari on iPhone (Share → Add to Home Screen). No App St
 - Saves: JSON in localStorage with a `schema` number (v2 starts at 10; v1 saves start a fresh run). Add a migration in `state.js` when the shape changes.
 - Content (tickers, headlines, events, housing, careers, assets, teams) lives in `src/content/`. Balance constants live in `src/sim/tuning.js`.
 - Before reporting done: `node --test tests/*.test.js` passes.
-- Balance changes: run `node tools/sim_runner.mjs --seeds 1-20 --years 5 --years 5` (all 10 bots, ~6 min).
+- Balance changes: run `node tools/sim_runner.mjs --seeds 1-20 --years 5` (all 12 bots, ~6 min). `--trace` prints half-year snapshots and a money ledger; `tools/index_probe.mjs` checks the index.
 
-## paper-hands balance baseline (2026-12-13, schema 3, 20 seeds × 5 years)
+## paper-hands balance baseline (2026-12-13, v2 schema 17, 20 seeds × 5 years)
 
 | Bot | Median net worth | p90 | Bust |
 |---|---|---|---|
-| idle (office job, never trades) | $32k | $48k | 0% |
-| buyhold (index fund) | $43k | $72k | 0% |
-| random | $55k | $90k | 0% |
-| momentum (chases gainers) | $14k | $44k | 0% |
-| fade (buys dips) | $249k | $421k | 0% |
-| yolo (all-in small caps) | $3k | $11k | 10% |
-| career (school, tech job, businesses, no trading) | $323k | $344k | 0% |
-| gambler (slots nightly) | $3k | $17k | 40% |
-| options (random weekly calls/puts) | $9k | $59k | 0% |
-| fadeopt (calls on dips) | $9k | $877k | 0% |
-| pennydip (buys penny crashes) | $18k | $29k | 0% |
-| pennynews (buys penny stocks within 2 min of good news) | $187k | $380k | 0% |
+| idle (office job, never trades) | $57k | $68k | 0% |
+| buyhold (index fund) | $54k | $128k | 0% |
+| random | $64k | $157k | 0% |
+| momentum (chases gainers) | $5k | $8k | 0% |
+| fade (buys dips) | $725k | $7.8M | 5% |
+| yolo (all-in small caps) | $4k | $6k | 0% |
+| career (school, tech job, businesses, no trading) | $482k | $586k | 0% |
+| gambler (slots nightly) | $48k | $65k | 0% |
+| options (random weekly calls/puts) | $78k | $428k | 0% |
+| fadeopt (calls on dips) | $38k | $11.4M | 5% |
+| pennydip (buys penny crashes) | $418k | $1.6M | 0% |
+| pennynews (buys penny stocks within 2 min of good news) | $86k | $133k | 0% |
 
 Careers give steady wealth; skilled trading has the higher ceiling. Owner choice (2026-12-13): never nerf jobs to balance; give trading bigger swings instead (no income tax).
-Index fund: ~9% a year. Intraday mean reversion is the edge a skilled player can find; chasing pumps loses.
+Index fund: ~5–8% a year (2–3% daily swings that mostly revert). Intraday mean reversion is the edge a skilled player can find; chasing pumps loses.
 
 ## paper-hands design direction (owner, 2026-12-13)
 
