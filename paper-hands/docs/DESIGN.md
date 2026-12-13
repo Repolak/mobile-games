@@ -132,10 +132,11 @@ sector factor   q  = σ_sec·s·v(t)·εs[sector]
 true value      lf += μ_tick + β·m·P_m + γ·q·P_s + σ_F·s·εf + news_perm
 deviation       D  = D·(1 − κ) + β·m·(1−P_m) + γ·q·(1−P_s) + σ_D·s·v(t)·εd + news_temp
 flow            M  = ρ·M + σ_M·εM + hype_push
-log price       lnP = lf + D + M
+deviation       D  += M            (flow feeds the swing: trends build, then κ pulls them back)
+log price       lnP = lf + D
 ```
 - `P_m`, `P_s` = share of factor moves that are permanent (0.85, 0.5).
-- `news_perm`, `news_temp`: news delivered this tick from `pool` (rate 0.12/tick), split by `perm` (stocks 0.65, pennies 1.0).
+- `news_perm`, `news_temp`: news delivered this tick from `pool` (rate 0.2/tick), split by the class `perm` (stocks 0.65, pennies 0.7, coins 0.8). The true value moves as the news plays out, never ahead of the price.
 - Drift with volatility drag removed: `μ_tick = (g − ½·σ_F,yr²) / ticks_per_year`, with `ticks_per_year = 78 × 252` and `σ_F,yr` the yearly vol of `lf`, computed from the ticker's own constants at load. This makes `g` the true average yearly return (fixes the arithmetic-drift bug found in v1 penny stocks).
 
 ### 3.3 Volatility classes (targets per typical day)
@@ -1099,3 +1100,17 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 8 | Save size | < 1.5 MB with caps (§18.1) |
 | 9 | Real-world names | All companies, coins, crises and places are fictional |
 | 10 | Starting money | Bank $800, broker $1,200 (v1), ×1 CPI |
+
+---
+
+## 20. Change log
+
+| Date | Change | Why |
+|---|---|---|
+| 2026-12-13 | M1: flow M feeds D instead of adding to price | A level term can't make trends; a drift into D builds trends that then revert |
+| 2026-12-13 | M1: news moves true value gradually (with the price) | An instant jump would let the Value tool see news before the chart |
+| 2026-12-13 | M1: pennies perm 0.7 (was 1.0) | With 100% permanent moves the median penny lost ~98%/yr |
+| 2026-12-13 | M1: coins also reverse-split under 25¢ | Coins have no growth and sank to 1¢ |
+| 2026-12-13 | M1: regime drift averaged out of the true-value drift | Calm-market drift added ~+39%/yr |
+| 2026-12-13 | M1 tuned: MKT_SIGMA 0.00394, GAP_MKT 0.0158, class noise per `tools/tune_vol.mjs` | Medians hit §3.3 targets exactly |
+| 2026-12-13 | Open for M10: dip-buying without tools is very profitable (fade p90 $2.4M in 2 yrs, pennydip $163k median) | Balance after the tools exist |

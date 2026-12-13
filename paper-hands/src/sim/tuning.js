@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Every balance constant lives here.
- * Money is int cents. Time is ticks (1 tick = 1 game minute; the market is 390 ticks).
+ * Money is int cents. Time is ticks (1 tick = 5 game minutes; the market is 78 ticks).
  * Life stats (energy, stress, health, mood) run 0-100.
  */
 export const T = {
@@ -15,44 +15,60 @@ export const T = {
   NEWS_CAP: 120,
   HISTORY_CAP: 2000,
 
-  // Session
-  MARKET_TICKS: 390,
-  LUNCH_START: 150,
-  LUNCH_END: 210,
-  PART_END: 150,
+  // Session (1 tick = 5 game minutes; the market is 09:30-16:00 = 78 ticks)
+  TICK_MIN: 5,
+  MARKET_TICKS: 78,
+  LUNCH_START: 30,
+  LUNCH_END: 42,
+  PART_END: 30,
   WEEKDAY_SLOTS: 3,
   WEEKEND_SLOTS: 6,
 
-  // Market model (per tick, log returns)
-  VOL_MULT: 1.5,
-  MKT_SIGMA: 0.00035,
-  SECTOR_SIGMA: 0.00035,
+  // Market model (per tick, log). See DESIGN §3.
+  MKT_SIGMA: 0.00394,
+  SECTOR_SIGMA: 0.0022,
   MKT_PERM: 0.85,
   SECTOR_PERM: 0.5,
-  KAPPA: 0.00025,
-  GAP_SIGMA: 0.004,
-  SHOCK_RATE: 0.12,
+  GAP_MKT: 0.0158,
+  SHOCK_RATE: 0.2,
+  /**
+   * Volatility classes. sF: permanent noise, sD: temporary noise, sM: flow (trend) noise, all per tick.
+   * kappa: pull of price back to true value per tick. rho: flow persistence. gap: overnight idio gap (σ).
+   * bps: half-spread. vol: shares per tick. news/earn: shock size (σ, log). perm: share of a news move that sticks.
+   * @type {Record<string, {sF:number, sD:number, sM:number, kappa:number, rho:number, gap:number, bps:number, vol:number, news:number, earn:number, perm:number}>}
+   */
+  CLASS: {
+    index: { sF: 0.0004, sD: 0.0004, sM: 0.00005, kappa: 0.010, rho: 0.90, gap: 0.004, bps: 2, vol: 400000, news: 0, earn: 0, perm: 0.65 },
+    blue: { sF: 0.00358, sD: 0.00358, sM: 0.000358, kappa: 0.012, rho: 0.92, gap: 0.015, bps: 4, vol: 90000, news: 0.06, earn: 0.08, perm: 0.65 },
+    growth: { sF: 0.00584, sD: 0.00584, sM: 0.000649, kappa: 0.012, rho: 0.93, gap: 0.025, bps: 8, vol: 60000, news: 0.10, earn: 0.14, perm: 0.65 },
+    small: { sF: 0.00832, sD: 0.00832, sM: 0.00102, kappa: 0.010, rho: 0.94, gap: 0.04, bps: 20, vol: 45000, news: 0.15, earn: 0.2, perm: 0.65 },
+    penny: { sF: 0.00764, sD: 0.0109, sM: 0.00131, kappa: 0.006, rho: 0.95, gap: 0.07, bps: 45, vol: 300000, news: 0.16, earn: 0, perm: 0.7 },
+    coin: { sF: 0.00584, sD: 0.0055, sM: 0.000825, kappa: 0.004, rho: 0.95, gap: 0.05, bps: 30, vol: 20000, news: 0.15, earn: 0, perm: 0.8 },
+  },
+  /** Median absolute daily move targets per class (DESIGN §3.3). tools/tune_vol.mjs fits CLASS to these. */
+  CLASS_TARGET: { index: 0.025, blue: 0.045, growth: 0.07, small: 0.105, penny: 0.15, coin: 0.125 },
   /** @type {Record<string, {vol:number, drift:number, spread:number, next:Record<string, number>}>} */
   REGIME: {
-    calm: { vol: 0.8, drift: 0.0000015, spread: 1, next: { normal: 0.07 } },
-    normal: { vol: 1.1, drift: 0, spread: 1.2, next: { calm: 0.06, panic: 0.015 } },
-    panic: { vol: 2.3, drift: -0.000015, spread: 2.5, next: { normal: 0.2 } },
+    calm: { vol: 0.8, drift: 0.00001, spread: 1, next: { normal: 0.07 } },
+    normal: { vol: 1.0, drift: 0, spread: 1.2, next: { calm: 0.06, panic: 0.015 } },
+    panic: { vol: 2.2, drift: -0.0001, spread: 2.5, next: { normal: 0.2 } },
   },
 
   // News
   NEWS_PER_DAY: 2.4,
+  PENNY_NEWS_PER_DAY: 1.6,
+  COIN_NEWS_PER_DAY: 0.8,
   MACRO_PER_DAY: 0.3,
-  NEWS_SIGMA: 0.035,
-  MACRO_SIGMA: 0.012,
-  NEWS_PERM: 0.65,
+  MACRO_SIGMA: 0.025,
   OVERNIGHT_NEWS: 1.2,
   EARN_EVERY: 63,
-  EARN_SIGMA: 0.06,
   EARN_BIAS: 0.006,
+  /** Headline delay in ticks at level 0; −1 per NEWS_DELAY_LEVELS levels. */
   NEWS_DELAY: 12,
-  NEWS_DELAY_PER_SKILL: 1.5,
+  NEWS_DELAY_LEVELS: 3,
   PHONE_DELAY_CUT: 4,
   TIP_SIGMA: 0.07,
+  PENNY_SPLIT_BELOW: 25,
 
   // Trading
   SLIP_DEPTH: 0.1,
@@ -78,10 +94,6 @@ export const T = {
   OPT_VOL_MARKUP: 1.0,
   OPT_SPREAD: 0.05,
   OPT_MIN_EDGE: 500,
-  PENNY_NEWS_PER_DAY: 1.6,
-  PENNY_NEWS_SIGMA: 0.075,
-  PENNY_NEWS_FLOOR: 0.04,
-  PENNY_SPLIT_BELOW: 25,
 
   // Money
   SAVINGS_RATE: 0.04,

@@ -6,6 +6,7 @@
  */
 import { T } from './tuning.js';
 import { TICKERS, OPTION_IDS } from '../content/tickers.js';
+import { dailySigma } from './market.js';
 import { dateOf, isTradingDay } from './clock.js';
 import { skillLevel } from './progression.js';
 import { msg, clamp, fmtUsd } from './life.js';
@@ -21,14 +22,8 @@ export function ncdf(x) {
   return x > 0 ? 1 - p : p;
 }
 
-/** Daily volatility (log) of a ticker in the current market mood. @param {State} s @param {string} sym */
-export function dailyVol(s, sym) {
-  const c = TICKERS[sym];
-  const reg = T.REGIME[s.market.regime];
-  const tick = Math.hypot(c.beta * T.MKT_SIGMA, c.gamma * T.SECTOR_SIGMA, c.sigma) * T.VOL_MULT * reg.vol;
-  const gap = Math.hypot(c.beta * T.GAP_SIGMA, T.GAP_SIGMA * c.gap * 0.7) * reg.vol;
-  return Math.sqrt(tick * tick * T.MARKET_TICKS + gap * gap);
-}
+/** Daily volatility (log) of a ticker in the current market mood (the price model's own). */
+export const dailyVol = dailySigma;
 
 /** The Friday that ends this week (n=0) or next week (n=1). @param {State} s @param {number} n */
 export function expiryDay(s, n) {

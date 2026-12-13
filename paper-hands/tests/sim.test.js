@@ -112,17 +112,14 @@ test('transfers arrive the next day', () => {
   assert.equal(s.cash, cash0 + 30000);
 });
 
-test('save round-trips and a schema 0 save migrates', () => {
+test('save round-trips; v1 saves and newer saves are refused', () => {
   const s = newGame(11);
   playDays(s, 3);
   const back = deserialize(serialize(s));
   assert.equal(serialize(back), serialize(s));
   const old = JSON.parse(serialize(s));
-  delete old.marginOn; delete old.callTicks; old.schema = 0;
-  const up = migrate(old);
-  assert.equal(up.schema, SCHEMA);
-  assert.equal(up.marginOn, false);
-  assert.throws(() => migrate({ ...old, schema: SCHEMA + 1 }));
+  assert.throws(() => migrate({ ...old, schema: 3 }), /old save/);
+  assert.throws(() => migrate({ ...old, schema: SCHEMA + 1 }), /newer/);
 });
 
 test('two missed rents in a row: evicted', () => {

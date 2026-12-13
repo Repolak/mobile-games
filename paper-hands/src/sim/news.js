@@ -2,19 +2,18 @@
 /** Company news, macro news, earnings and tip shocks. */
 import { T } from './tuning.js';
 import { rand, normal, pick } from './rng.js';
-import { TICKERS, STOCK_IDS, PENNY_IDS } from '../content/tickers.js';
+import { TICKERS, TICKER_IDS, STOCK_IDS, PENNY_IDS } from '../content/tickers.js';
 import { HEADLINES, MACRO, EARN_TEXT } from '../content/headlines.js';
 import { skillLevel } from './progression.js';
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {import('./state.js').News} News */
 
-/** Minutes between a headline and when you see it. @param {State} s */
+/** Ticks between a headline and when you see it. The chart moves first; headlines explain it. @param {State} s */
 export function newsDelay(s) {
   const lv = skillLevel(s);
-  if (lv >= 9) return 0;
   const cut = s.life.upgrades.phone ? T.PHONE_DELAY_CUT : 0;
-  return Math.max(0, Math.round(T.NEWS_DELAY - lv * T.NEWS_DELAY_PER_SKILL - cut));
+  return Math.max(0, Math.round(T.NEWS_DELAY - Math.floor(lv / T.NEWS_DELAY_LEVELS) - cut));
 }
 
 /** @param {State} s @param {News} n */
@@ -24,17 +23,22 @@ function push(s, n) {
 }
 
 /**
- * A company-specific shock. Part of it is permanent (fair value moves), the rest fades.
+ * A company-specific shock. It flows into the price over the next ticks; the class's `perm`
+ * share moves the true value, the rest fades (DESIGN §3.2).
  * @param {State} s @param {string} sym @param {number} I log impact
  * @param {string} text @param {string} kind @param {number} vis
  */
 export function companyNews(s, sym, I, text, kind, vis) {
-  const k = s.tickers[sym];
-  k.pool += I;
-  const perm = TICKERS[sym].perm;
-  k.lf += I * (perm >= 0 ? perm : T.NEWS_PERM);
+  s.tickers[sym].pool += I;
   push(s, { id: s.nextId++, day: s.day, tick: s.tick, vis, sym, text, I, kind });
 }
+
+/** Coins. */
+const COIN_IDS = TICKER_IDS.filter((id) => TICKERS[id].cls === 'coin');
+/** Regular stocks that get company news. */
+const NEWS_IDS = STOCK_IDS.filter((id) => T.CLASS[TICKERS[id].cls].news > 0);
+/** Company news size for a ticker's class. @param {State} s @param {string} sym */
+const classImpact = (s, sym) => { const sig = T.CLASS[TICKERS[sym].cls].news; return impact(s, sig, sig / 4); };
 
 /** @param {State} s @param {number} I @param {string} text @param {number} vis */
 export function macroNews(s, I, text, vis) {
@@ -59,17 +63,22 @@ export function headline(s, sym, up) {
 export function rollTickNews(s) {
   const rs = s.rng.news;
   if (rand(rs) < T.NEWS_PER_DAY / T.MARKET_TICKS) {
-    const sym = pick(rs, [...STOCK_IDS, 'BLIP']);
-    const I = impact(s, T.NEWS_SIGMA * (sym === 'BLIP' ? 2 : 1), 0.008);
+    const sym = pick(rs, NEWS_IDS);
+    const I = classImpact(s, sym);
     companyNews(s, sym, I, headline(s, sym, I > 0), 'news', s.tick + newsDelay(s));
   }
   if (PENNY_IDS.length && rand(rs) < T.PENNY_NEWS_PER_DAY / T.MARKET_TICKS) {
     const sym = pick(rs, PENNY_IDS);
-    const I = impact(s, T.PENNY_NEWS_SIGMA, T.PENNY_NEWS_FLOOR);
+    const I = classImpact(s, sym);
+    companyNews(s, sym, I, headline(s, sym, I > 0), 'news', s.tick + newsDelay(s));
+  }
+  if (COIN_IDS.length && rand(rs) < T.COIN_NEWS_PER_DAY / T.MARKET_TICKS) {
+    const sym = pick(rs, COIN_IDS);
+    const I = classImpact(s, sym);
     companyNews(s, sym, I, headline(s, sym, I > 0), 'news', s.tick + newsDelay(s));
   }
   if (rand(rs) < T.MACRO_PER_DAY / T.MARKET_TICKS) {
-    const I = impact(s, T.MACRO_SIGMA, 0.003);
+    const I = impact(s, T.MACRO_SIGMA, T.MACRO_SIGMA / 4);
     macroNews(s, I, pick(rs, I > 0 ? MACRO.up : MACRO.down), s.tick + newsDelay(s));
   }
 }
@@ -80,14 +89,15 @@ export function overnightNews(s) {
   for (const sym of STOCK_IDS) {
     const c = TICKERS[sym];
     if (c.earnMult <= 0 || mod(s.tradingDay + c.earnOff, T.EARN_EVERY) !== 0) continue;
-    const I = (normal(rs) * T.EARN_SIGMA + T.EARN_BIAS) * c.earnMult;
-    const key = I > 0.012 * c.earnMult ? 'beat' : I < -0.012 * c.earnMult ? 'miss' : 'flat';
+    const sig = T.CLASS[c.cls].earn * c.earnMult;
+    const I = normal(rs) * sig + T.EARN_BIAS;
+    const key = I > sig * 0.2 ? 'beat' : I < -sig * 0.2 ? 'miss' : 'flat';
     companyNews(s, sym, I, EARN_TEXT[key].replace('{n}', c.name), 'earnings', -1);
   }
   const count = Math.floor(T.OVERNIGHT_NEWS + rand(rs));
   for (let i = 0; i < count; i++) {
-    const sym = pick(rs, [...STOCK_IDS, 'BLIP']);
-    const I = impact(s, T.NEWS_SIGMA, 0.008);
+    const sym = pick(rs, NEWS_IDS);
+    const I = classImpact(s, sym);
     companyNews(s, sym, I, headline(s, sym, I > 0), 'news', -1);
   }
   for (const sc of s.scheduled) if (sc.day === s.day) companyNews(s, sc.sym, sc.I, sc.text, 'news', -1);

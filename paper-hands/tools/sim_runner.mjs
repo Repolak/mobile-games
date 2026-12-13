@@ -73,7 +73,7 @@ const BOTS = {
   options: {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s, r) => {
-      if (s.tick !== T.LUNCH_START + 5 || dateOf(s.day).weekday !== 0 || skillLevel(s) < T.OPT_SKILL) return;
+      if (s.tick !== T.LUNCH_START + 1 || dateOf(s.day).weekday !== 0 || skillLevel(s) < T.OPT_SKILL) return;
       const sym = pick(r, ['QBIT', 'ZIPP', 'HELX', 'PIXL', 'SUNR']);
       const kind = rand(r) < 0.6 ? 'call' : 'put';
       const ks = strikes(s, sym);
@@ -88,7 +88,7 @@ const BOTS = {
   fadeopt: {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s) => {
-      if (s.tick !== T.LUNCH_START + 5) return;
+      if (s.tick !== T.LUNCH_START + 1) return;
       for (const o of s.opts.slice()) {
         const v = optQuote(s, o.sym, o.kind, o.strike, o.exp).bid * o.qty;
         if (v > o.cost * 1.8 || v < o.cost * 0.5 || o.exp - s.day <= 1) applyCommand(s, { type: 'opt', act: 'sell', id: o.id, qty: o.qty });
@@ -107,7 +107,7 @@ const BOTS = {
   pennydip: {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s) => {
-      if (s.tick !== T.LUNCH_START + 5) return;
+      if (s.tick !== T.LUNCH_START + 1) return;
       for (const id of PENNY_IDS) {
         const q = qtyOf(s, id);
         if (q > 0 && (s.tickers[id].px > avgCost(s, id) * 1.25 || s.tickers[id].px < avgCost(s, id) * 0.7)) sellAll(s, id);
@@ -181,7 +181,7 @@ const BOTS = {
   fade: {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s) => {
-      if (s.tick !== T.LUNCH_START + 5) return;
+      if (s.tick !== T.LUNCH_START + 1) return;
       for (const id of STOCK_IDS) {
         const q = qtyOf(s, id);
         if (q > 0 && (s.tickers[id].px > avgCost(s, id) * 1.04 || s.tickers[id].px < avgCost(s, id) * 0.92)) sellAll(s, id);
@@ -198,7 +198,7 @@ const BOTS = {
       if (!s.marginOn && skillLevel(s) >= 4) applyCommand(s, { type: 'margin', on: true });
     },
     tick: (s, r) => {
-      if (s.tick !== T.LUNCH_START + 5 && s.tick !== T.LUNCH_START + 35) return;
+      if (s.tick !== T.LUNCH_START + 1 && s.tick !== T.LUNCH_START + 7) return;
       for (const id of Object.keys(s.positions).sort()) {
         const a = avgCost(s, id);
         if (s.tickers[id].px > a * 1.2 || s.tickers[id].px < a * 0.85) sellAll(s, id);

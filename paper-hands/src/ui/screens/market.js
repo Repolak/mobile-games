@@ -125,8 +125,8 @@ export function marketScreen() {
         const ch = dayChange(S, id);
         const k = S.tickers[id];
         let spark = '';
-        if (mon && k.m1.length > 1) {
-          const vals = k.m1.filter((_, i) => i % 10 === 0).map((b) => b[3]);
+        if (mon && k.m5.length > 1) {
+          const vals = k.m5.filter((_, i) => i % 2 === 0).map((b) => b[3]);
           vals.push(k.px);
           spark = `<svg class="spark" viewBox="0 0 60 16" preserveAspectRatio="none"><path d="${sparkPath(vals, 60, 16)}"/></svg>`;
         }
@@ -146,7 +146,9 @@ export function marketScreen() {
           <span class="num ${dir(ch)}">${signed(k.px - k.pc)} (${pct(ch)})</span></div>
         ${earn ? `<div class="m-meta">${earn}</div>` : ''}`);
       const tfs = /** @type {const} */ (['1m', '5m', '1D']);
-      setHtml(tfEl, tfs.map((t) => `<button data-act="tf:${t}" class="${ctx.ui.tf === t ? 'on' : ''}">${t}</button>`).join(''));
+      /** @type {Record<string, string>} */
+      const tfLabel = { '1m': '5m', '5m': '1H', '1D': '1D' };
+      setHtml(tfEl, tfs.map((t) => `<button data-act="tf:${t}" class="${ctx.ui.tf === t ? 'on' : ''}">${tfLabel[t]}</button>`).join(''));
 
       drawChart(cv, S, sym, ctx.ui.tf, crossX);
 

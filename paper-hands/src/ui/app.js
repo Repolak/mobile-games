@@ -55,11 +55,12 @@ import { cityScreen } from './screens/city.js';
  * @property {() => void} saveUi
  */
 
-const SAVE_KEY = 'ph.save.v1';
+const SAVE_KEY = 'ph.save.v2';
+const OLD_SAVE_KEY = 'ph.save.v1';
 const UI_KEY = 'ph.ui.v1';
 const BEST_KEY = 'ph.best.v1';
-/** Market minutes per real second for each speed button. */
-const TPS = [1.5, 4, 10];
+/** Market ticks (5 game minutes) per real second: 1× = 10 s per game hour, 2× = 5 s, 4× = 2.5 s. */
+const TPS = [1.2, 2.4, 4.8];
 
 /** @param {string} k */
 function readJson(k) { try { const t = localStorage.getItem(k); return t ? JSON.parse(t) : null; } catch { return null; } }
@@ -67,7 +68,13 @@ function readJson(k) { try { const t = localStorage.getItem(k); return t ? JSON.
 function write(k, v) { try { localStorage.setItem(k, v); } catch { /* storage blocked or full */ } }
 
 function loadGame() {
-  try { const t = localStorage.getItem(SAVE_KEY); if (t) return deserialize(t); } catch { /* bad or missing save */ }
+  try {
+    // A v1 save is kept under its own key, untouched; v2 starts a fresh run (DESIGN §18.1).
+    const old = localStorage.getItem(OLD_SAVE_KEY);
+    if (old && !localStorage.getItem(OLD_SAVE_KEY + '.old')) localStorage.setItem(OLD_SAVE_KEY + '.old', old);
+    const t = localStorage.getItem(SAVE_KEY);
+    if (t) return deserialize(t);
+  } catch { /* bad, old or missing save */ }
   return null;
 }
 

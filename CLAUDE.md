@@ -11,8 +11,10 @@ Web games that run in Safari on iPhone (Share → Add to Home Screen). No App St
 - Talk short and easy to read: answer first, few lines.
 - Plain HTML/CSS/JS ES modules. No build step, no npm dependencies. JSDoc types and `// @ts-check` on every file.
 - The sim (`src/sim/`) is pure: no DOM, no `Date.now()`, no `Math.random()`. It changes only through `applyCommand` (plus clock ticks). Seeded RNG streams live in the save.
-- Money is int cents. Time is int ticks (1 tick = 1 game minute, market = 390 ticks). Iterate tickers in sorted-id order.
-- Saves: JSON in localStorage with a `schema` number. Add a migration in `state.js` when the shape changes.
+- Money is int cents. Time is int ticks (v2: 1 tick = 5 game minutes, market = 78 ticks, 10 s per game hour at 1×). Iterate tickers in sorted-id order.
+- v2 is built on the `v2` git branch; `main` is the live v1 game. One big release (owner): never push v2 without approval.
+- Market volatility: `node paper-hands/tools/tune_vol.mjs --check` (measure) or `--rounds 4 --write` (fit classes to `T.CLASS_TARGET`).
+- Saves: JSON in localStorage with a `schema` number (v2 starts at 10; v1 saves start a fresh run). Add a migration in `state.js` when the shape changes.
 - Content (tickers, headlines, events, housing, careers, assets, teams) lives in `src/content/`. Balance constants live in `src/sim/tuning.js`.
 - Before reporting done: `node --test tests/*.test.js` passes.
 - Balance changes: run `node tools/sim_runner.mjs --seeds 1-20 --years 5 --years 5` (all 10 bots, ~6 min).

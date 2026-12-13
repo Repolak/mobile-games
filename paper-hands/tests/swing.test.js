@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, serialize, migrate, SCHEMA } from '../src/sim/state.js';
+import { newGame } from '../src/sim/state.js';
 import { applyCommand } from '../src/sim/commands.js';
 import { advanceTick } from '../src/sim/day.js';
 import { equity } from '../src/sim/portfolio.js';
@@ -94,16 +94,3 @@ test('penny stocks swing hard and stay tradable (reverse splits)', () => {
   assert.ok(big > 20, `big daily moves: ${big}`);
 });
 
-test('a schema 2 save gets options and the new tickers', () => {
-  const s = newGame(45);
-  playDays(s, 2);
-  const old = JSON.parse(serialize(s));
-  delete old.opts;
-  for (const id of PENNY_IDS) delete old.tickers[id];
-  old.schema = 2;
-  const up = migrate(old);
-  assert.equal(up.schema, SCHEMA);
-  assert.deepEqual(up.opts, []);
-  for (const id of PENNY_IDS) assert.ok(up.tickers[id].d1.length > 10);
-  playDays(up, 3);
-});

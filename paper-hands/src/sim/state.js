@@ -1,26 +1,31 @@
 // @ts-check
 /** Game state shape, new game, and save migrations. */
 import { T } from './tuning.js';
-import { makeRng, normal } from './rng.js';
+import { makeRng } from './rng.js';
 import { TICKER_IDS } from '../content/tickers.js';
 import { initTicker } from './market.js';
 import { pregenHistory, beginDay } from './day.js';
 import { newWeek } from './gamble.js';
 import { TEAMS } from '../content/social.js';
 
-export const SCHEMA = 3;
+export const SCHEMA = 10;
 
 /**
  * @typedef {Object} TickerState
- * @property {number} lp  log price (log of cents)
- * @property {number} lf  log fair value
+ * @property {number} lf  log true value (log of cents)
+ * @property {number} D   log deviation of price from true value (temporary, mean-reverting)
+ * @property {number} M   flow: per-tick drift feeding D (trends)
+ * @property {number} H   hype 0-100
+ * @property {number} SI  short interest, share of shares
  * @property {number} pool news shock still to flow into price (log)
  * @property {number} px  price, cents
  * @property {number} o @property {number} h @property {number} l
  * @property {number} pc  previous close
  * @property {number} v   shares traded today
- * @property {number[][]} m1 today's 1-minute candles [o,h,l,c,v]
+ * @property {number[][]} m5 today's 5-minute candles [o,h,l,c,v]
+ * @property {number[][]} h1 hourly candles [o,h,l,c,v,hourIndex] (hourIndex = tradingDay × hours per day + hour)
  * @property {number[][]} d1 daily candles [o,h,l,c,v]
+ * @property {number} shares shares outstanding
  */
 
 /**
@@ -222,45 +227,16 @@ function lifeExtras() {
   };
 }
 
-/** Version-to-version upgrades. Key = schema the save has; fn upgrades it by one. */
+/** Version-to-version upgrades within v2. Key = schema the save has; fn upgrades it by one. */
 /** @type {Record<number, (s: any) => void>} */
-const MIGRATIONS = {
-  0: (s) => {
-    // Schema 0 had no margin fields.
-    if (s.marginOn === undefined) s.marginOn = false;
-    if (s.callTicks === undefined) s.callTicks = 0;
-  },
-  1: (s) => {
-    // Schema 1 had one office job ladder and no money, gambling or people systems.
-    const j = s.life.job;
-    if (j) s.life.job = { career: 'office', level: Math.min(3, j.level || 0), perf: 0, days: 0, ...j, level: Math.min(3, j.level || 0) };
-    Object.assign(s, lifeExtras());
-    s.today.gamble = 0;
-    newWeek(s);
-  },
-  2: (s) => {
-    // Schema 2 had no options and no penny stocks. New tickers get a made-up price history.
-    s.opts = [];
-    const rs = makeRng(s.seed, 77);
-    for (const id of TICKER_IDS) {
-      if (s.tickers[id]) continue;
-      const k = initTicker(id);
-      const days = s.tickers.MKT ? s.tickers.MKT.d1.length : 0;
-      let px = k.px;
-      for (let i = 0; i < days; i++) {
-        const o = px;
-        px = Math.max(5, Math.round(px * Math.exp(normal(rs) * 0.08)));
-        k.d1.push([o, Math.max(o, px) + 1, Math.max(1, Math.min(o, px) - 1), px, 2000000]);
-      }
-      k.px = k.o = k.h = k.l = k.pc = px;
-      k.lp = k.lf = Math.log(px);
-      s.tickers[id] = k;
-    }
-  },
-};
+const MIGRATIONS = {};
+
+/** Oldest save this build can load. v1 saves (schema < 10) start a fresh run (DESIGN §18.1). */
+export const MIN_SCHEMA = 10;
 
 /**
- * Bring an old save up to date. Throws on saves newer than this build.
+ * Bring a save up to date. Throws on saves newer than this build, and on v1 saves
+ * (error message 'old save'); the UI archives those and starts a new run.
  * @param {any} s
  * @returns {State}
  */
@@ -268,6 +244,7 @@ export function migrate(s) {
   if (!s || typeof s !== 'object') throw new Error('bad save');
   let v = typeof s.schema === 'number' ? s.schema : 0;
   if (v > SCHEMA) throw new Error('save is from a newer version');
+  if (v < MIN_SCHEMA) throw new Error('old save');
   while (v < SCHEMA) {
     MIGRATIONS[v](s);
     v++;

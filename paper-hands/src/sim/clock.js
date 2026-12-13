@@ -35,9 +35,9 @@ export function fmtDate(day) {
   return `${WEEKDAYS[d.weekday]}, ${MONTHS[d.month]} ${d.dom}`;
 }
 
-/** Market tick to "10:42". @param {number} tick */
+/** Market tick to "10:45" (1 tick = 5 minutes). @param {number} tick */
 export function tickTime(tick) {
-  const mins = 9 * 60 + 30 + tick;
+  const mins = 9 * 60 + 30 + tick * 5;
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return `${h}:${m < 10 ? '0' : ''}${m}`;

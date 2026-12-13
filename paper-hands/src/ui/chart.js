@@ -24,22 +24,17 @@ export function barsFor(S, sym, tf) {
     const n = has(S, 8) ? 120 : 40;
     /** @type {Bar[]} */
     const bars = k.d1.slice(-n).map((b, i) => ({ o: b[0], h: b[1], l: b[2], c: b[3], v: b[4], t: i }));
-    if (S.phase === 'market' && k.m1.length) bars.push({ o: k.o, h: k.h, l: k.l, c: k.px, v: k.v, t: bars.length });
+    if (S.phase === 'market' && k.m5.length) bars.push({ o: k.o, h: k.h, l: k.l, c: k.px, v: k.v, t: bars.length });
     return { bars, slots: Math.max(bars.length, 30) };
   }
-  const step = tf === '5m' ? 5 : 1;
-  /** @type {Bar[]} */
-  const bars = [];
-  const m = k.m1;
-  for (let i = 0; i < m.length; i += step) {
-    const end = Math.min(m.length, i + step);
-    let h = 0, l = Infinity, v = 0;
-    for (let j = i; j < end; j++) { if (m[j][1] > h) h = m[j][1]; if (m[j][2] < l) l = m[j][2]; v += m[j][4]; }
-    bars.push({ o: m[i][0], h, l, c: m[end - 1][3], v, t: i });
+  if (tf === '5m') {
+    // Hourly candles: today plus the previous two sessions (interim until chart v2).
+    const h = k.h1.slice(-21);
+    return { bars: h.map((b, i) => ({ o: b[0], h: b[1], l: b[2], c: b[3], v: b[4], t: i })), slots: 21 };
   }
-  // Few, wide candles: the window scrolls as the day goes on.
-  const slots = tf === '1m' ? 36 : 30;
-  return { bars: bars.slice(-slots), slots };
+  // Today's 5-minute ticks.
+  const m = k.m5;
+  return { bars: m.map((b, i) => ({ o: b[0], h: b[1], l: b[2], c: b[3], v: b[4], t: i })), slots: 78 };
 }
 
 /** @param {number[]} closes @param {number} n */

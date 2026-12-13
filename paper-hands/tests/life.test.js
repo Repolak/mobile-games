@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, serialize, deserialize, migrate, SCHEMA } from '../src/sim/state.js';
+import { newGame, serialize } from '../src/sim/state.js';
 import { applyCommand } from '../src/sim/commands.js';
 import { advanceTick } from '../src/sim/day.js';
 import { netWorth } from '../src/sim/portfolio.js';
@@ -178,21 +178,6 @@ test('people: partner moves in and pays half the rent; breakup when love runs ou
   assert.equal(s.social.partner, null);
 });
 
-test('a schema 1 save migrates to the new systems', () => {
-  const s = newGame(32);
-  playDays(s, 2);
-  const old = JSON.parse(serialize(s));
-  for (const k of ['certs', 'edu', 'appliedDay', 'fin', 'gamble', 'social']) delete old[k];
-  old.life.job = { level: 2, warnings: 1, sickUsed: 0, sickYear: 1, worked: 50, accrued: 1234 };
-  old.schema = 1;
-  const up = migrate(old);
-  assert.equal(up.schema, SCHEMA);
-  assert.equal(up.life.job?.career, 'office');
-  assert.equal(up.life.job?.accrued, 1234);
-  assert.equal(up.gamble.games.length, 5);
-  playDays(up, 5);
-  assert.equal(serialize(deserialize(serialize(up))), serialize(up));
-});
 
 test('long run: a year of play keeps money as ints and stays deterministic', () => {
   const a = newGame(33), b = newGame(33);
