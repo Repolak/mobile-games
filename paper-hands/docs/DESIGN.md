@@ -1127,3 +1127,14 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M3: node effects wired now: NV1 3 4 5 6 7 9 10 13 19 20 22, HU1 2 3 4 5 6 10 15, CH1 2 4 5 6 7 12 15, plus the M2 Chart Sight tools. The rest arrive with their systems (M4–M8). HU8/CH8 discounts wait for the M6/M8 shops so the shown price matches the paid price | Each effect lives in the system it changes |
 | 2026-12-13 | M3: Me tab is a 6th tab until M9b merges tabs to 5; it already uses the swipe-page frame (`ui/pager.js`) | Build the new UI once |
 | 2026-12-13 | Open for M10: studying every free evening reaches ~level 20 in year 1 (target 10) | Bots study whenever they have energy; pace with the smart bot |
+| 2026-12-13 | M4 prep: ticker definitions live in the save (`s.defs`, `s.ids`, schema 12); forecast caches keyed by definition, not id | Pennies and IPOs come and go during a run |
+| 2026-12-13 | M4: crypto and futures take one off-hours step after each close (with the day's drift) and one per weekend day or holiday; forecasts count those steps | §5.5 says they trade around the clock; the cone must match |
+| 2026-12-13 | M4: futures noise ×1.24 to hit 4.5%/day (`sF/sD .00445`) | Off-hours steps changed the measured day |
+| 2026-12-13 | M4: closing a futures position is always allowed, even under the $25k entry floor | You must be able to get out |
+| 2026-12-13 | M4: meme coins start at their `h0` hype after history is made | History cools hype to the class mean |
+| 2026-12-13 | M4: Squeeze Shield queues a market buy that fills at the next tick | The squeeze start happens inside the price step |
+| 2026-12-13 | M4: option strikes step 2.5% (index, blue) or 5% (others), snapped to clean steps ≥ 0.8× that | Clean round strikes |
+| 2026-12-13 | M4: a spread trades as one package with one dealer edge on the net price | Two full edges per leg made a round trip cost ~43% |
+| 2026-12-13 | M4: sold options hold signed qty and cost; cash-secured puts lock strike × 100 from cash, buying power and withdrawals; covered shares can't be sold | One position type for all option trades |
+| 2026-12-13 | M4: IPOs list from `IPO_POOL` at the open; the pop goes into D so it fades back to true value | §5.7 |
+| 2026-12-13 | Open for M9b: chart's last candle runs on to the after-hours price for crypto and futures (no separate night candle yet) | Keeps 1H/1D spacing as is |

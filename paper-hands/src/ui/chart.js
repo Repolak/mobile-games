@@ -12,6 +12,7 @@ import {
   toolLevel, VALUE_NODES, ALERT_NODES, HYPE_NODES, cone, valuePoint, hype, ticksDone,
 } from '../sim/forecast.js';
 import { usd } from './fmt.js';
+import { allHours } from '../sim/listings.js';
 
 /** @typedef {import('../sim/state.js').State} State */
 /** @typedef {'1H'|'1D'|'1W'} Tf */
@@ -144,6 +145,11 @@ export function drawChart(cv, S, sym, tf, opt) {
     g.textAlign = 'center';
     g.fillText('No candles yet', W / 2, H / 2);
     return out;
+  }
+  // Crypto and futures keep moving after the close: the last candle runs on to the current price.
+  const tail = bars[bars.length - 1];
+  if (!tail.live && allHours(S.defs[sym]) && k.px !== tail.c) {
+    bars[bars.length - 1] = { ...tail, c: k.px, h: Math.max(tail.h, k.px), l: Math.min(tail.l, k.px) };
   }
   const last = bars[bars.length - 1];
   if (opt.livePx && last.live) {

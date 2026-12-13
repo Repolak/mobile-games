@@ -88,6 +88,20 @@ export function expiries(s) {
   return [a, b, m];
 }
 
+/** What closing a position now gets you (negative = it costs you), cents. Spread legs use the package price. @param {State} s @param {OptPos} o */
+export function closeValue(s, o) {
+  if (o.grp) {
+    const other = s.opts.find((x) => x.grp === o.grp && x !== o);
+    if (other) {
+      const lg = o.qty > 0 ? o : other, sh = o.qty > 0 ? other : o;
+      const p = spreadPx(s, o.sym, o.kind, lg.strike, sh.strike, o.exp, false);
+      return (o.qty > 0 ? p.long : p.short) * o.qty;
+    }
+  }
+  const q = optQuote(s, o.sym, o.kind, o.strike, o.exp);
+  return o.qty > 0 ? q.bid * o.qty : q.ask * o.qty;
+}
+
 /** Value of all option positions at the fair price. @param {State} s */
 export function optionsValue(s) {
   let v = 0;
@@ -132,11 +146,11 @@ function openError(s, sym, kind, strike, exp, qty) {
  * Trade `signed` contracts (+buy at the ask, −sell at the bid) of one contract line. Buying
  * against a short (or selling against a long) closes it first. Returns realized P&L.
  * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} strike @param {number} exp
- * @param {number} signed @param {number} [grp] spread group
+ * @param {number} signed @param {number} [grp] spread group @param {number} [at] price per contract (spreads)
  */
-function fill(s, sym, kind, strike, exp, signed, grp) {
+function fill(s, sym, kind, strike, exp, signed, grp, at) {
   const q = optQuote(s, sym, kind, strike, exp);
-  const px = signed > 0 ? q.ask : q.bid;
+  const px = at ?? (signed > 0 ? q.ask : q.bid);
   let pos = s.opts.find((o) => o.sym === sym && o.kind === kind && o.strike === strike && o.exp === exp && (o.grp || 0) === (grp || 0));
   if (!pos) { pos = { id: s.nextId++, sym, kind, strike, exp, qty: 0, cost: 0, ...(grp ? { grp } : {}) }; s.opts.push(pos); }
   let r = 0;
@@ -197,6 +211,19 @@ export function writeOption(s, sym, kind, strike, exp, qty) {
 }
 
 /**
+ * A spread trades as one package: one dealer edge on the net price, not one per leg.
+ * Returns per-contract prices for the long and short leg when buying (open) or selling (close).
+ * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} longK @param {number} shortK @param {number} exp @param {boolean} buying
+ */
+export function spreadPx(s, sym, kind, longK, shortK, exp, buying) {
+  const fl = optQuote(s, sym, kind, longK, exp).fair;
+  const fs = optQuote(s, sym, kind, shortK, exp).fair;
+  const edge = Math.round(Math.max(T.OPT_MIN_EDGE, (fl - fs) * T.OPT_SPREAD));
+  const long = buying ? fl + edge : Math.max(fs, fl - edge);
+  return { long, short: fs, net: long - fs };
+}
+
+/**
  * Debit spread (Spreads, NV8): buy one strike and sell a further one, same kind and expiry.
  * The most you can lose is what you pay. Returns an error or null.
  * @param {State} s @param {string} sym @param {'call'|'put'} kind @param {number} buyK @param {number} sellK @param {number} exp @param {number} qty
@@ -206,11 +233,12 @@ export function buySpread(s, sym, kind, buyK, sellK, exp, qty) {
   const err = openError(s, sym, kind, buyK, exp, qty) || openError(s, sym, kind, sellK, exp, qty);
   if (err) return err;
   if (kind === 'call' ? sellK <= buyK : sellK >= buyK) return kind === 'call' ? 'Sell a higher strike than you buy' : 'Sell a lower strike than you buy';
-  const debit = (optQuote(s, sym, kind, buyK, exp).ask - optQuote(s, sym, kind, sellK, exp).bid) * qty;
+  const p = spreadPx(s, sym, kind, buyK, sellK, exp, true);
+  const debit = p.net * qty;
   if (debit > s.cash - optReserve(s)) return 'Not enough cash in the broker account';
   const grp = s.nextId++;
-  fill(s, sym, kind, buyK, exp, qty, grp);
-  fill(s, sym, kind, sellK, exp, -qty, grp);
+  fill(s, sym, kind, buyK, exp, qty, grp, p.long);
+  fill(s, sym, kind, sellK, exp, -qty, grp, p.short);
   first(s, 'spread', 'spread');
   msg(s, 'good', `${sym} ${fmtUsd(buyK)}/${fmtUsd(sellK)} ${kind} spread ×${qty} for ${fmtUsd(debit)}. Max loss ${fmtUsd(debit)}, max gain ${fmtUsd(Math.abs(sellK - buyK) * 100 * qty - debit)}.`);
   return null;
@@ -228,11 +256,13 @@ export function sellOption(s, id, qty) {
   const legs = pos.grp ? s.opts.filter((o) => o.grp === pos.grp) : [pos];
   const n = Math.min(qty, Math.abs(pos.qty));
   if (!Number.isInteger(n) || n < 1) return 'Pick how many contracts';
-  const cost = legs.reduce((a, o) => a + (o.qty < 0 ? optQuote(s, o.sym, o.kind, o.strike, o.exp).ask * n : -optQuote(s, o.sym, o.kind, o.strike, o.exp).bid * n), 0);
+  const lg = legs.find((o) => o.qty > 0), sh = legs.find((o) => o.qty < 0);
+  const sp = pos.grp && lg && sh ? spreadPx(s, pos.sym, pos.kind, lg.strike, sh.strike, pos.exp, false) : null;
+  const cost = sp ? -sp.net * n : pos.qty < 0 ? optQuote(s, pos.sym, pos.kind, pos.strike, pos.exp).ask * n : 0;
   if (cost > s.cash) return 'Not enough cash to buy them back';
   let r = 0;
   // Close the short leg first so the long leg is never left selling into nothing.
-  for (const o of legs.slice().sort((a, b) => a.qty - b.qty)) r += fill(s, o.sym, o.kind, o.strike, o.exp, o.qty < 0 ? n : -n, o.grp).r;
+  for (const o of legs.slice().sort((a, b) => a.qty - b.qty)) r += fill(s, o.sym, o.kind, o.strike, o.exp, o.qty < 0 ? n : -n, o.grp, sp ? (o.qty < 0 ? sp.short : sp.long) : undefined).r;
   const what = pos.grp ? 'spread' : `${pos.kind}${n > 1 ? 's' : ''}`;
   msg(s, r >= 0 ? 'good' : 'bad', `Closed ${n} ${pos.sym} ${what} (${r >= 0 ? '+' : '−'}${fmtUsd(Math.abs(r))})`);
   return null;

@@ -206,8 +206,13 @@ test('options v2: three expiries, writing needs NV12 and cover, spreads need NV8
   const legs = s.opts.slice(before);
   assert.equal(legs.length, 2);
   assert.equal(legs[0].grp, legs[1].grp);
+  // A spread is priced as one package: an instant round trip costs about two edges, not four.
+  const c2 = s.cash;
+  const paid = legs[0].cost + legs[1].cost;
+  assert.ok(paid > 0);
   // Closing one leg closes both.
   assert.ok(applyCommand(s, { type: 'opt', act: 'sell', id: legs[1].id, qty: 3 }).ok);
+  assert.ok(paid - (s.cash - c2) <= Math.max(2 * T.OPT_MIN_EDGE * 3, paid * 0.12), `round trip ${paid - (s.cash - c2)} of ${paid}`);
   assert.equal(s.opts.filter((o) => o.grp === legs[0].grp).length, 0);
   // Short call settles against you at expiry if it ends in the money.
   s.day = ex[0];

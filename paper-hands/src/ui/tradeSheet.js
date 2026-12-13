@@ -6,6 +6,7 @@ import { quote } from '../sim/market.js';
 import { buyingPower, qtyOf } from '../sim/portfolio.js';
 import { access, tilted } from '../sim/life.js';
 import { fillPrice } from '../sim/orders.js';
+import { openNow } from '../sim/listings.js';
 import { usd, esc, parseDollars } from './fmt.js';
 import { $, onTap, setText, setHtml } from './dom.js';
 import { blip } from './sound.js';
@@ -148,7 +149,7 @@ export function updateTrade(ctx) {
   setText(quoteEl, `Bid ${usd(q.bid)} · Ask ${usd(q.ask)} · Spread ${usd(q.spread)}`);
   const qty = parseInt(sh.qty, 10) || 0;
   const own = qtyOf(S, sh.sym);
-  const px = sh.kind === 'market' && S.phase === 'market' && qty > 0 ? fillPrice(S, sh.sym, sh.side, qty) : refPrice(ctx);
+  const px = sh.kind === 'market' && openNow(S, sh.sym) && qty > 0 ? fillPrice(S, sh.sym, sh.side, qty) : refPrice(ctx);
   setHtml($('sh-est'), `
     <div><span>Est. ${sh.side === 'buy' ? 'cost' : 'proceeds'}</span><b>${usd(qty * px)}</b></div>
     <div><span>Buying power</span><b>${usd(buyingPower(S))}</b></div>
@@ -156,7 +157,9 @@ export function updateTrade(ctx) {
   const a = access(S);
   let warn = '';
   let block = false;
-  if (a.mode === 'no') { warn = a.why; block = true; }
+  const night = S.phase === 'evening' && openNow(S, sh.sym);
+  if (night) warn = S.nightTrade === S.day || S.nodes.NV23 ? 'Night trading.' : 'Night trading: your first trade tonight uses 1 evening slot.';
+  else if (a.mode === 'no') { warn = a.why; block = true; }
   else if (sh.kind === 'market' && S.phase !== 'market') { warn = 'Market is closed. Use a limit or stop order.'; block = true; }
   else if (a.mode === 'sneak') {
     const w = S.life.job ? S.life.job.warnings : 0;

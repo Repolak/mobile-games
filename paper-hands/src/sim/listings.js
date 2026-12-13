@@ -34,6 +34,13 @@ export const optionIds = (s) => s.ids.filter((id) => SECTORS.includes(s.defs[id]
 export const allHours = (c) => c.cls === 'coin' || c.cls === 'fut';
 
 /**
+ * Can a market order on `id` go through now (ignoring job hours)? Stocks trade 9:30–4:00;
+ * crypto and futures also trade in the evening.
+ * @param {import('./state.js').State} s @param {string} id
+ */
+export const openNow = (s, id) => s.phase === 'market' || (s.phase === 'evening' && allHours(s.defs[id]));
+
+/**
  * Cache key for anything computed only from a definition's numbers (drift, model variance).
  * @param {TickerDef} c
  */

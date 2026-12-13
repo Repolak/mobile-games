@@ -116,6 +116,8 @@ export function tradeError(s, id, signed, px) {
   const shrinks = Math.abs(after) <= Math.abs(q) && Math.sign(after) !== -Math.sign(q);
   if (shrinks) return null;
   if (isFut(s, id)) {
+    // Closing or shrinking a futures position is always allowed.
+    if (Math.abs(after) <= Math.abs(q) && Math.sign(after) !== -Math.sign(q)) return null;
     if (equity(s) < T.FUT_MIN_EQUITY) return 'Futures need $25,000 in your broker account';
     const mult = s.defs[id].mult;
     const n = futNotional(s) + (Math.abs(after) - Math.abs(q)) * mult * px;

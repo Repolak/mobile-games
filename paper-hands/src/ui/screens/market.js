@@ -1,9 +1,9 @@
 // @ts-check
 /** Market tab: watchlist chips, chart, buy/sell, ticker news. */
-import { optionIds, listed } from '../../sim/listings.js';
+import { optionIds, listed, openNow } from '../../sim/listings.js';
 import { T } from '../../sim/tuning.js';
 import { dayChange, quote } from '../../sim/market.js';
-import { qtyOf, avgCost, unrealized, buyingPower } from '../../sim/portfolio.js';
+import { qtyOf, avgCost, unrealized, buyingPower, futMargin, futLeverage as futLev } from '../../sim/portfolio.js';
 import { access, tilted } from '../../sim/life.js';
 import { sneakRisk } from '../../sim/career.js';
 import { blip } from '../sound.js';
@@ -38,6 +38,7 @@ export function watchIds(ctx) {
 
 export function marketScreen() {
   /** @type {HTMLElement} */ let chips;
+  /** @type {HTMLElement} */ let optBtn;
   /** @type {HTMLElement} */ let head;
   /** @type {HTMLElement} */ let tfEl;
   /** @type {HTMLCanvasElement} */ let cv;
@@ -79,6 +80,7 @@ export function marketScreen() {
         <div id="m-note" class="note center"></div>
         <div class="mrow"><button class="linkbtn" data-act="order">Limit / stop…</button><button class="linkbtn" id="m-opt" data-act="opts">Options…</button></div>`;
       chips = /** @type {HTMLElement} */ (root.querySelector('#m-chips'));
+      optBtn = /** @type {HTMLElement} */ (root.querySelector('#m-opt'));
       head = /** @type {HTMLElement} */ (root.querySelector('#m-head'));
       tfEl = /** @type {HTMLElement} */ (root.querySelector('#m-tf'));
       ovEl = /** @type {HTMLElement} */ (root.querySelector('#m-ov'));
@@ -181,12 +183,15 @@ export function marketScreen() {
       const k = S.tickers[sym];
       const ch = dayChange(S, sym);
       const e = earningsIn(S, sym);
+      const tag = c.cls === 'fut' ? `<span class="pill">Futures · 1 = ${c.mult} units · ${futLev(S)}× margin</span>`
+        : c.cls === 'coin' ? '<span class="pill">Trades nights and weekends</span>'
+          : c.div ? `<span class="pill">Dividend ${(c.div * 100).toFixed(1)}%</span>` : '';
       const earn = e < 0 ? '' : e === 0 ? '<span class="pill amber">Earnings today</span>' : `<span class="pill">Earnings in ${e} trading day${e === 1 ? '' : 's'}</span>`;
       setHtml(head, `
         <div class="m-name"><b>${esc(c.name)}</b> <span class="muted">${sym} · ${esc(c.sector)}</span></div>
         <div class="m-price"><span class="num big-price">${usd(k.px)}</span>
           <span class="num ${dir(ch)}">${signed(k.px - k.pc)} (${pct(ch)})</span></div>
-        ${earn ? `<div class="m-meta">${earn}</div>` : ''}`);
+        ${earn || tag ? `<div class="m-meta">${tag}${earn}</div>` : ''}`);
       const tfs = /** @type {const} */ (['1H', '1D', '1W']);
       setHtml(tfEl, tfs.map((t) => `<button data-act="tf:${t}" class="${ctx.ui.tf === t ? 'on' : ''}">${t}</button>`).join(''));
       const active = activeOverlays(ctx);
@@ -207,13 +212,21 @@ export function marketScreen() {
       const qq = quote(S, sym);
       const sellQty = q > 0 && !S.marginOn ? Math.min(qn, q) : qn;
       const ac = access(S);
-      const live = S.phase === 'market' && ac.mode !== 'no';
-      setHtml(buyEl, `Buy ${qn}<small class="num">${usd(qn * qq.ask)}</small>`);
-      setHtml(sellEl, q <= 0 && !S.marginOn ? 'Sell<small>Nothing to sell</small>'
+      const night = S.phase === 'evening' && openNow(S, sym);
+      const live = (S.phase === 'market' && ac.mode !== 'no') || night;
+      const fut = c.cls === 'fut';
+      if (fut) {
+        const m = futMargin(S, qn * c.mult * qq.ask);
+        setHtml(buyEl, `Buy ${qn}<small class="num">margin ${usd(m)}</small>`);
+        setHtml(sellEl, `Sell ${qn}<small class="num">margin ${usd(m)}</small>`);
+      } else setHtml(buyEl, `Buy ${qn}<small class="num">${usd(qn * qq.ask)}</small>`);
+      if (!fut) setHtml(sellEl, q <= 0 && !S.marginOn ? 'Sell<small>Nothing to sell</small>'
         : `Sell ${sellQty}${q > 0 && sellQty === q ? ' (all)' : ''}<small class="num">${usd(sellQty * qq.bid)}</small>`);
+      optBtn.hidden = !optionIds(S).includes(sym);
       buyEl.toggleAttribute('disabled', !live);
-      sellEl.toggleAttribute('disabled', !live || (q <= 0 && !S.marginOn));
-      const note = S.phase === 'morning' ? 'Market opens at 9:30. You can set a limit or stop order now.'
+      sellEl.toggleAttribute('disabled', !live || (!fut && q <= 0 && !S.marginOn));
+      const note = night ? (S.nightTrade === S.day || S.nodes.NV23 ? 'Night trading is open.' : 'Night trading: your first trade tonight uses 1 evening slot.')
+        : S.phase === 'morning' ? 'Market opens at 9:30. You can set a limit or stop order now.'
         : S.phase !== 'market' ? 'Market closed.'
         : ac.mode === 'sneak' ? `At work: each trade has a ${Math.round(sneakRisk(S) * 100)}% chance your boss notices.`
         : ac.mode === 'no' ? ac.why : '';
