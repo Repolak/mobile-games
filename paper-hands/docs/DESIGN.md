@@ -1114,3 +1114,10 @@ Bots and targets (20 seeds; "5y" = after 5 game years):
 | 2026-12-13 | M1: regime drift averaged out of the true-value drift | Calm-market drift added ~+39%/yr |
 | 2026-12-13 | M1 tuned: MKT_SIGMA 0.00394, GAP_MKT 0.0158, class noise per `tools/tune_vol.mjs` | Medians hit §3.3 targets exactly |
 | 2026-12-13 | Open for M10: dip-buying without tools is very profitable (fade p90 $2.4M in 2 yrs, pennydip $163k median) | Balance after the tools exist |
+| 2026-12-13 | M2: tool noise is a pure hash of (seed, ticker, game hour), AR φ 0.8 over hours — not an `rng.info` stream | Value line can be drawn for past candles; buying a tool never shifts any RNG |
+| 2026-12-13 | M2: no Value tool = base n 12% | Cone and alerts need some estimate before True Value I |
+| 2026-12-13 | M2: forecasts = exact backward walk of the linear model + a news-jump mixture | PIT deciles 9–12% for all classes at n 0 / 4% / 12% |
+| 2026-12-13 | M2: alert target = class median day × 0.5 (1 day), × 0.8 (3 days), × 1 (week); shown at ≥ 55% | §4.5 left X open |
+| 2026-12-13 | M2: earnings read combines every hourly reading since the surprise was set | One reading at a time made run-up alerts ~7 pts overconfident (they fire on the first lucky hour) |
+| 2026-12-13 | M2: hype z uses the class median day as σ; squeezes and the dump after go into D (temporary) | Model σ was off; a squeeze is not news about value |
+| 2026-12-13 | M2: options use the exact model variance | The M1 daily-vol formula overstated vol 15–45% (options were overpriced). Re-run balance in M10 |
