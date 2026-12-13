@@ -230,7 +230,8 @@ export function start() {
     <div class="hud-row">
       <div class="hud-net"><span class="muted small">Net worth</span> <b id="h-net" class="num"></b> <span id="h-chg" class="num small"></span></div>
       <div id="h-bars" class="hud-bars"></div>
-    </div>`;
+    </div>
+    <div class="hud-row hud-split num"><span id="h-split"></span></div>`;
   function renderHud() {
     const S = ctx.S;
     const d = dateOf(S.day);
@@ -244,6 +245,10 @@ export function start() {
     const chEl = $('h-chg');
     setText(chEl, ch ? signed(ch) : '');
     chEl.className = `num small ${dir(ch)}`;
+    // Bank pays the bills; the broker account trades. Money on its way shows as arriving.
+    const dollars = (/** @type {number} */ c) => `${c < 0 ? '−' : ''}$${Math.round(Math.abs(c) / 100).toLocaleString('en-US')}`;
+    const pend = S.transfers.reduce((a, t) => a + t.amt, 0);
+    setHtml($('h-split'), `Bank <b>${dollars(S.bank)}</b> · Broker <b>${dollars(S.cash)}</b>${pend ? ` · Arriving <b>${dollars(pend)}</b>` : ''}`);
     setHtml($('h-bars'), `<span class="small">Energy</span>${bar(S.life.energy, 'en')}<span class="small">Stress</span>${bar(S.life.stress, 'st')}`);
   }
 

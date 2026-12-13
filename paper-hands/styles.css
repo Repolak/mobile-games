@@ -34,10 +34,10 @@ p { margin: 6px 0; }
 .warn { color: var(--amber); }
 em { font-style: normal; }
 
-#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: 600px; margin: 0 auto; position: relative; }
+#app { display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; right: 0; max-width: 600px; margin: 0 auto; }
 
 /* HUD */
-#hud { padding: calc(var(--st) + 14px) 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#hud { padding: calc(var(--st) + 24px) 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .hud-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--mute); }
 .hud-row + .hud-row { margin-top: 4px; }
 .hud-net b { font-size: 21px; color: var(--ink); letter-spacing: -0.01em; }
@@ -431,7 +431,9 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
 }
 .note:empty { min-height: 0; }
 @media (max-height: 760px) {
-  #hud { padding-top: calc(var(--st) + 8px); padding-bottom: 6px; }
+  #hud { padding-top: calc(var(--st) + 8px); padding-bottom: 5px; }
+  .hud-row + .hud-row { margin-top: 1px; }
+  .hud-split { font-size: 12px; }
   .hud-net b { font-size: 18px; }
   #phasebar { padding-top: 6px; padding-bottom: 6px; }
   .tab { height: 50px; }
@@ -446,7 +448,7 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
   .pg-page.fit .m-name b { font-size: 14px; }
   .pg-page.fit .big-price { font-size: 24px; }
   .pg-page.fit .tfrow { margin: 2px 0; }
-  .pg-page.fit > .chartbox { min-height: 84px; }
+  .pg-page.fit > .chartbox { min-height: 72px; }
   .pg-page.fit .pos { padding: 2px; font-size: 13px; }
   .pg-page.fit .qrow { margin: 2px 0 6px; }
   .pg-page.fit .qrow button, .pg-page.fit .qrow input { min-height: 38px; }
@@ -459,3 +461,6 @@ button.primary { background: var(--amber); color: #1a1205; font-weight: 700; }
 .cards.mini .card b { font-size: 15px; }
 .cards.lead .card:first-child { grid-column: 1 / 3; text-align: center; } .cards.lead .card:first-child b { font-size: 20px; }
 .tcard.up .spark path { stroke: var(--up); } .tcard.down .spark path { stroke: var(--down); }
+
+.hud-split { justify-content: flex-start; white-space: nowrap; overflow: hidden; }
+.hud-split b { color: var(--ink); font-weight: 600; }
