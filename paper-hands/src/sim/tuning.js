@@ -67,14 +67,38 @@ export const T = {
   TAX_RATE: 0.25,
   TAX_DOY: 104,
 
-  // Job
-  PAY_MONTHLY: [210000, 235000, 262000, 292000, 325000],
-  JOB_TITLES: ['Office assistant', 'Junior analyst', 'Analyst', 'Senior analyst', 'Team lead'],
-  RAISE_DAYS: 126,
+  // Job (career ladders live in content/careers.js)
   WARN_LIMIT: 3,
-  SNEAK_RISK: 0.15,
   SICK_DAYS: 5,
-  HUNT_CHANCE: 0.3,
+  PROMO_PERF: 100,
+  PROMO_DAYS: 80,
+
+  // Options and penny stocks (the big swings)
+  OPT_SKILL: 3,
+  OPT_VOL_MARKUP: 1.0,
+  OPT_SPREAD: 0.05,
+  OPT_MIN_EDGE: 500,
+  PENNY_NEWS_PER_DAY: 1.6,
+  PENNY_NEWS_SIGMA: 0.075,
+  PENNY_NEWS_FLOOR: 0.04,
+  PENNY_SPLIT_BELOW: 25,
+
+  // Money
+  SAVINGS_RATE: 0.04,
+  BIZ_RESALE: 0.7,
+  START_CREDIT: 680,
+
+  // Gambling
+  VIG: 0.06,
+  HABIT_DECAY: 0.5,
+
+  // People
+  FRIEND_DECAY: 0.3,
+  LOVE_DECAY: 0.4,
+  WEDDING_SMALL: 500000,
+  WEDDING_BIG: 2500000,
+  DIVORCE_FEE: 500000,
+  PARTNER_INCOME: 120000,
 
   // Life
   WORK_ENERGY: 30,

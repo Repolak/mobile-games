@@ -4,7 +4,9 @@ import { T } from '../sim/tuning.js';
 import { newGame, serialize, deserialize } from '../sim/state.js';
 import { applyCommand } from '../sim/commands.js';
 import { advanceTick } from '../sim/day.js';
-import { access, dayPay } from '../sim/life.js';
+import { access } from '../sim/life.js';
+import { careerOf, dayPay, jobTitle } from '../sim/career.js';
+import { upcomingHtml } from './upcoming.js';
 import { netWorth, equity } from '../sim/portfolio.js';
 import { skillLevel, lifeRating, ENDINGS } from '../sim/progression.js';
 import { eventDef, eventText } from '../sim/events.js';
@@ -13,16 +15,23 @@ import { usd, usdShort, signed, dir, esc } from './fmt.js';
 import { $, onTap, setHtml, setText, bar } from './dom.js';
 import { blip, unlockAudio } from './sound.js';
 import { updateTrade, closeTrade } from './tradeSheet.js';
+import { updateOptions, closeOptions, optionsOpen } from './optSheet.js';
 import { marketScreen } from './screens/market.js';
 import { portfolioScreen } from './screens/portfolio.js';
 import { lifeScreen } from './screens/life.js';
 import { newsScreen } from './screens/news.js';
+import { moneyScreen } from './screens/money.js';
+import { cityScreen } from './screens/city.js';
 
 /** @typedef {import('../sim/state.js').State} State */
 /** @typedef {import('../sim/commands.js').Command} Command */
 /**
  * @typedef {Object} UiState
- * @property {'market'|'portfolio'|'life'|'news'} tab
+ * @property {'market'|'portfolio'|'money'|'city'|'life'} tab
+ * @property {'pos'|'news'} pview
+ * @property {string} city sub-tab
+ * @property {string} money sub-tab
+ * @property {number} bet casino/sports bet in cents
  * @property {string} sym
  * @property {'1m'|'5m'|'1D'} tf
  * @property {number} speed index into TPS
@@ -68,13 +77,15 @@ const freshSeed = () => (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
 export function start() {
   /** @type {UiState} */
   const ui = {
-    tab: 'market', sym: 'MKT', tf: '1m', speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false,
+    tab: 'market', pview: 'pos', city: 'jobs', money: 'bank', bet: 2000, sym: 'MKT', tf: '1m', speed: 0, qty: 10, paused: false, morningSeen: -1, tutDone: false,
     ...(readJson(UI_KEY) || {}), sheet: null, confirm: null,
   };
   ui.paused = false;
   if (/** @type {any} */ (ui).v !== 2) { ui.tf = '1m'; ui.speed = 0; }
   if (!(ui.speed >= 0 && ui.speed < TPS.length)) ui.speed = 0;
   if (!(ui.qty >= 1)) ui.qty = 10;
+  if (/** @type {string} */ (ui.tab) === 'news') { ui.tab = 'portfolio'; ui.pview = 'news'; }
+  if (!(ui.bet >= 100)) ui.bet = 2000;
 
   /** @type {Ctx} */
   const ctx = {
@@ -102,7 +113,7 @@ export function start() {
       saveGame(); ctx.saveUi(); mountTab();
     },
     saveUi() {
-      write(UI_KEY, JSON.stringify({ v: 2, tab: ui.tab, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone }));
+      write(UI_KEY, JSON.stringify({ v: 2, tab: ui.tab, pview: ui.pview, city: ui.city, money: ui.money, bet: ui.bet, sym: ui.sym, tf: ui.tf, speed: ui.speed, qty: ui.qty, morningSeen: ui.morningSeen, tutDone: ui.tutDone }));
     },
   };
 
@@ -137,7 +148,7 @@ export function start() {
   }
 
   // ---------- tabs ----------
-  const screens = { market: marketScreen(), portfolio: portfolioScreen(), life: lifeScreen(), news: newsScreen() };
+  const screens = { market: marketScreen(), portfolio: stocksScreen(), money: moneyScreen(), city: cityScreen(), life: lifeScreen() };
   /** @type {any} */
   let cur = null;
   const screenEl = $('screen');
@@ -147,6 +158,7 @@ export function start() {
     screenEl.innerHTML = '';
     /** @type {any} */ (screenEl)._h = undefined;
     screenEl.scrollTop = 0;
+    screenEl.classList.toggle('fit', ui.tab === 'market');
     cur.mount(screenEl, ctx);
     cur.update(ctx);
     renderTabs();
@@ -156,13 +168,15 @@ export function start() {
     market: '<path d="M3 17l5-6 4 4 7-9"/><path d="M3 21h18"/>',
     portfolio: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/>',
     life: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
-    news: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/>',
+    money: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.6-.6-3-1.6M12 6v2M12 16v2"/>',
+    city: '<path d="M3 21V9l6-4v16M9 21V3l12 5v13M3 21h18M13 10h4M13 14h4M13 18h4"/>',
   };
+  const TAB_NAME = { market: 'Market', portfolio: 'Stocks', money: 'Money', city: 'City', life: 'Life' };
   function renderTabs() {
-    setHtml(tabsEl, /** @type {const} */ (['market', 'portfolio', 'life', 'news']).map((t) => `
+    setHtml(tabsEl, /** @type {const} */ (['market', 'portfolio', 'money', 'city', 'life']).map((t) => `
       <button class="tab ${ui.tab === t ? 'on' : ''}" data-act="tab:${t}" aria-label="${t}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[t]}</svg>
-        <span>${t[0].toUpperCase() + t.slice(1)}</span></button>`).join(''));
+        <span>${TAB_NAME[t]}</span></button>`).join(''));
   }
   onTap(tabsEl, (act) => ctx.setTab(/** @type {any} */ (act.split(':')[1])));
 
@@ -176,7 +190,7 @@ export function start() {
   function renderHud() {
     const S = ctx.S;
     const d = dateOf(S.day);
-    setText($('h-date'), `${fmtDate(S.day)} · Year ${d.year} · Age ${T.START_AGE + d.year - 1}`);
+    setText($('h-date'), `${fmtDate(S.day)} · Y${d.year} · Age ${T.START_AGE + d.year - 1}`);
     const a = access(S);
     const time = S.phase === 'market' ? tickTime(S.tick) : S.phase === 'morning' ? '7:00' : S.phase === 'evening' ? 'Evening' : S.phase === 'summary' ? 'Night' : 'Over';
     setHtml($('h-time'), `${time} <span class="badge ${a.mode}">${esc(S.phase === 'market' ? a.why : S.phase === 'morning' ? 'Pre-market' : 'Closed')}</span>`);
@@ -199,7 +213,7 @@ export function start() {
       html = `<span class="pb-txt">${sched}</span><button class="btn-buy" data-act="open">Open market ▶</button>`;
     } else if (S.phase === 'market') {
       const a = access(S);
-      const skipTxt = a.mode === 'yes' && S.schedule === 'work' ? 'To 1:00' : a.mode !== 'yes' && S.schedule === 'work' && S.tick < T.LUNCH_START ? 'To lunch' : 'To close';
+      const skipTxt = a.why === 'Lunch break' ? 'To 1:00' : a.mode !== 'yes' && S.schedule === 'work' && S.tick < T.LUNCH_START ? 'To lunch' : 'To close';
       html = `<button data-act="pause" aria-label="${ui.paused ? 'Play' : 'Pause'}" class="${ui.paused ? 'on' : ''}">${ui.paused ? '▶' : '❚❚'}</button>
         ${['1×', '3×', '7×'].map((n, i) => `<button data-act="speed:${i}" class="${ui.speed === i ? 'on' : ''}">${n}</button>`).join('')}
         <button data-act="skip" class="grow">${skipTxt} ⏭</button>`;
@@ -244,7 +258,7 @@ export function start() {
   function onPhase(before) {
     const S = ctx.S;
     saveGame();
-    if (S.phase === 'evening' && before === 'market') { closeTrade(ctx); ctx.setTab('life'); blip('bell'); }
+    if (S.phase === 'evening' && before === 'market') { closeTrade(ctx); closeOptions(); ctx.setTab('life'); blip('bell'); }
     if (S.phase === 'market') { ui.paused = false; if (ui.tab !== 'market') ctx.setTab('market'); }
     if (S.phase === 'morning') { ctx.setTab('market'); }
     if (S.phase === 'over') saveBest();
@@ -269,7 +283,7 @@ export function start() {
     modalKey = key;
     if (!key) { modalEl.hidden = true; modalEl.innerHTML = ''; return; }
     const kind = key.split(':')[0];
-    modalEl.innerHTML = `<div class="modal-card ${kind}" role="dialog">${modalHtml(kind)}</div>`;
+    modalEl.innerHTML = `<div class="modal-card ${kind}" role="dialog"><div class="grabber"></div>${modalHtml(kind)}</div>`;
     modalEl.hidden = false;
     const card = /** @type {HTMLElement} */ (modalEl.firstElementChild);
     card.scrollTop = 0;
@@ -301,6 +315,8 @@ export function start() {
         <p>You're 22 with ${usdShort(T.START_BANK + T.START_BROKER)} to your name, a day job and rent to pay. You have five years.</p>
         <ul class="tut">
           <li><b>Your job runs during market hours.</b> Trade freely at lunch. Trading at your desk risks a warning. Three and you're fired.</li>
+          <li><b>The City tab</b> has other jobs (night shifts free your days), school, the casino and dating.</li>
+          <li><b>The Money tab</b> has savings, loans, cars, homes and businesses. Trading is one way to get rich, not the only one.</li>
           <li><b>Limit and stop orders</b> fill on their own, even while you work. Set them in the morning.</li>
           <li><b>Rent comes out of your bank,</b> not your broker account. Transfers take a day.</li>
           <li><b>Watch your stress.</b> Losing money stresses you out. Hit 100 and you burn out.</li>
@@ -342,12 +358,16 @@ export function start() {
       let opts = [];
       if (S.schedule === 'hospital') opts = [];
       else if (j) {
-        opts.push(['work', 'Go to work', `Earn ${usd(dayPay(S))}. Trade at lunch.`]);
-        opts.push(['sick', 'Call in sick', `Trade all day, no pay. ${Math.max(0, T.SICK_DAYS - j.sickUsed)} sick days left.`]);
-        if (skillLevel(S) >= 3) opts.push(['part', 'Half day', 'Trade until noon, half pay.']);
+        const c = careerOf(S);
+        const shift = c && (c.hours === 'night' || c.hours === 'evening');
+        const hint = shift ? 'Trade all day, work your shift later.' : c && c.hours === 'remote' ? 'From home. Trading at your desk is lower risk.' : 'Trade at lunch.';
+        opts.push(['work', `Go to work`, `${jobTitle(S)}: earn ${usd(dayPay(S))}. ${hint}`]);
+        opts.push(['sick', 'Call in sick', `${shift ? 'Rest tonight' : 'Trade all day'}, no pay. ${Math.max(0, T.SICK_DAYS - j.sickUsed)} sick days left.`]);
+        if (!shift && skillLevel(S) >= 3) opts.push(['part', 'Half day', 'Trade until noon, half pay.']);
       } else opts.push(['trader', 'Trade all day', 'No boss. No paycheck.']);
       return `<h2>Good morning</h2>
         <p class="muted">${fmtDate(S.day)} · Year ${d.year}</p>
+        ${upcomingHtml(S)}
         ${regime}
         ${over ? `<h3>Overnight</h3><div class="news">${over}</div>` : ''}
         ${money ? `<h3>Money</h3>${money}` : ''}
@@ -407,6 +427,7 @@ export function start() {
     renderPhaseBar();
     if (cur) cur.update(ctx);
     if (ui.sheet) updateTrade(ctx);
+    if (optionsOpen()) updateOptions(ctx);
     renderModal();
     requestAnimationFrame(frame);
   }
@@ -414,9 +435,45 @@ export function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
   window.addEventListener('pagehide', saveGame);
   document.addEventListener('pointerdown', unlockAudio, { once: true });
+  // iOS Safari only shows :active press states when a touch listener exists.
+  document.addEventListener('touchstart', () => {}, { passive: true });
 
   mountTab();
   if (ctx.S.phase === 'evening' && ui.tab !== 'life') ctx.setTab('life');
   requestAnimationFrame(frame);
   return ctx;
+}
+
+/** Stocks tab: positions or the news feed. */
+function stocksScreen() {
+  const pos = portfolioScreen();
+  const news = newsScreen();
+  /** @type {HTMLElement} */ let bodyEl;
+  /** @type {HTMLElement} */ let segEl;
+  /** @type {any} */ let cur = null;
+  /** @param {Ctx} ctx */
+  function pickView(ctx) {
+    const want = ctx.ui.pview === 'news' ? news : pos;
+    if (want === cur) return;
+    if (cur) cur.unmount();
+    cur = want;
+    bodyEl.innerHTML = '';
+    /** @type {any} */ (bodyEl)._h = undefined;
+    cur.mount(bodyEl, ctx);
+    segEl.innerHTML = `<button data-act="pv:pos" class="${ctx.ui.pview !== 'news' ? 'on' : ''}">Portfolio</button><button data-act="pv:news" class="${ctx.ui.pview === 'news' ? 'on' : ''}">News</button>`;
+  }
+  return {
+    /** @param {HTMLElement} root @param {Ctx} ctx */
+    mount(root, ctx) {
+      root.innerHTML = '<div class="seg two subtabs" id="pv-seg"></div><div id="pv-body"></div>';
+      segEl = /** @type {HTMLElement} */ (root.querySelector('#pv-seg'));
+      bodyEl = /** @type {HTMLElement} */ (root.querySelector('#pv-body'));
+      cur = null;
+      onTap(segEl, (act) => { ctx.ui.pview = act === 'pv:news' ? 'news' : 'pos'; ctx.saveUi(); pickView(ctx); cur.update(ctx); });
+      pickView(ctx);
+    },
+    unmount() { if (cur) cur.unmount(); cur = null; },
+    /** @param {Ctx} ctx */
+    update(ctx) { if (cur) cur.update(ctx); },
+  };
 }

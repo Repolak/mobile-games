@@ -80,7 +80,7 @@ export function marketTick(s) {
     const fs = c.gamma * (sec[c.sector] || 0);
     k.lf += fm * T.MKT_PERM + fs * T.SECTOR_PERM;
     const idio = normal(rs) * c.sigma * scale;
-    k.lp += fm + fs + idio + T.KAPPA * (k.lf - k.lp) + shock;
+    k.lp += fm + fs + idio + T.KAPPA * c.kappa * (k.lf - k.lp) + shock;
 
     const o = k.px;
     const px = toPx(k.lp);
@@ -100,9 +100,34 @@ export function marketTick(s) {
 export function closeDay(s) {
   for (const id of TICKER_IDS) {
     const k = s.tickers[id];
+    if (TICKERS[id].sector === 'penny' && k.px < T.PENNY_SPLIT_BELOW) reverseSplit(s, id);
     k.d1.push([k.o, k.h, k.l, k.px, k.v]);
     if (k.d1.length > T.D1_CAP) k.d1.splice(0, k.d1.length - T.D1_CAP);
   }
+}
+
+/**
+ * 1-for-10 reverse split: price ×10, shares ÷10 (fractions paid in cash). Keeps penny stocks tradable.
+ * @param {State} s @param {string} id
+ */
+function reverseSplit(s, id) {
+  const k = s.tickers[id];
+  const f = Math.log(10);
+  k.lp += f; k.lf += f;
+  for (const key of /** @type {const} */ (['px', 'o', 'h', 'l', 'pc'])) k[key] *= 10;
+  for (const b of k.m1) for (let i = 0; i < 4; i++) b[i] *= 10;
+  for (const b of k.d1) for (let i = 0; i < 4; i++) b[i] *= 10;
+  const p = s.positions[id];
+  if (p) {
+    const q = Math.trunc(p.qty / 10);
+    const left = p.qty - q * 10;
+    s.cash += left * Math.round(k.px / 10);
+    p.cost = p.qty ? Math.round((p.cost * q * 10) / p.qty) : 0;
+    p.qty = q;
+    if (q === 0) delete s.positions[id];
+  }
+  s.orders = s.orders.filter((o) => o.sym !== id);
+  s.news.push({ id: s.nextId++, day: s.day, tick: s.tick, vis: -1, sym: id, text: `${TICKERS[id].name} does a 1-for-10 reverse split`, I: 0, kind: 'news' });
 }
 
 /**

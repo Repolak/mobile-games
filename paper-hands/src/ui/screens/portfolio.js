@@ -4,7 +4,8 @@ import { T } from '../../sim/tuning.js';
 import { TICKER_IDS } from '../../content/tickers.js';
 import { equity, buyingPower, qtyOf, avgCost, unrealized, maintenance, netWorth } from '../../sim/portfolio.js';
 import { has } from '../../sim/progression.js';
-import { dateOf } from '../../sim/clock.js';
+import { dateOf, fmtDate } from '../../sim/clock.js';
+import { optQuote } from '../../sim/options.js';
 import { sparkPath } from '../chart.js';
 import { usd, usdShort, signed, dir, parseDollars } from '../fmt.js';
 import { onTap, setHtml } from '../dom.js';
@@ -16,6 +17,7 @@ export function portfolioScreen() {
   /** @type {HTMLElement} */ let marginEl;
   /** @type {HTMLElement} */ let posEl;
   /** @type {HTMLElement} */ let ordEl;
+  /** @type {HTMLElement} */ let optEl;
   /** @type {HTMLElement} */ let balEl;
   /** @type {HTMLElement} */ let histEl;
   /** @type {HTMLInputElement} */ let amt;
@@ -28,6 +30,7 @@ export function portfolioScreen() {
         <div class="cards" id="p-cards"></div>
         <div id="p-margin"></div>
         <h3>Positions</h3><div id="p-pos" class="list"></div>
+        <h3>Options</h3><div id="p-opt" class="list"></div>
         <h3>Open orders</h3><div id="p-ord" class="list"></div>
         <h3>Move money</h3>
         <div class="panel">
@@ -45,7 +48,7 @@ export function portfolioScreen() {
         </div>
         <h3>Net worth</h3><div id="p-hist" class="panel"></div>`;
       const q = (/** @type {string} */ s) => /** @type {HTMLElement} */ (root.querySelector(s));
-      cards = q('#p-cards'); marginEl = q('#p-margin'); posEl = q('#p-pos'); ordEl = q('#p-ord');
+      cards = q('#p-cards'); marginEl = q('#p-margin'); posEl = q('#p-pos'); ordEl = q('#p-ord'); optEl = q('#p-opt');
       balEl = q('#p-bal'); histEl = q('#p-hist');
       amt = /** @type {HTMLInputElement} */ (q('#p-amt'));
       lastKey = '';
@@ -54,6 +57,7 @@ export function portfolioScreen() {
         const [a, v] = act.split(':');
         if (a === 'sym') { ctx.ui.sym = v; ctx.setTab('market'); }
         else if (a === 'cancel') ctx.dispatch({ type: 'cancel', id: Number(v) });
+        else if (a === 'osell') { const o = S.opts.find((x) => x.id === Number(v)); if (o) ctx.dispatch({ type: 'opt', act: 'sell', id: o.id, qty: o.qty }); }
         else if (a === 'fill') {
           const c = v === 'bank' ? S.bank : v === 'cash' ? Math.max(0, S.cash) : Number(v);
           amt.value = (c / 100).toFixed(2);
@@ -98,6 +102,13 @@ export function portfolioScreen() {
           <span class="num">${usd(q * S.tickers[id].px)}</span><span class="num ${dir(u)}">${signed(u)}</span></button>`;
       });
       setHtml(posEl, rows.join('') || '<div class="muted small">No positions. Tap Buy on the Market tab.</div>');
+
+      setHtml(optEl, S.opts.map((o) => {
+        const q = optQuote(S, o.sym, o.kind, o.strike, o.exp);
+        const val = q.bid * o.qty;
+        return `<div class="lrow"><b>${o.sym}</b><span>${o.qty} × ${usd(o.strike)} ${o.kind}<br><span class="small muted">exp ${fmtDate(o.exp)}</span></span>
+          <span class="num ${dir(val - o.cost)}">${signed(val - o.cost)}</span><button class="ghost" data-act="osell:${o.id}" ${S.phase !== 'market' ? 'disabled' : ''}>Sell ${usdShort(val)}</button></div>`;
+      }).join('') || `<div class="muted small">${has(S, T.OPT_SKILL) ? 'None. Market tab → Options… to bet on a big move.' : `Unlocks at trading skill ${T.OPT_SKILL}.`}</div>`);
 
       setHtml(ordEl, S.orders.map((o) => `<div class="lrow">
           <b>${o.sym}</b><span>${o.type} ${o.side} ${o.qty}</span><span class="num">${usd(o.price)}</span>

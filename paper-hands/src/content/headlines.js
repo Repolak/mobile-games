@@ -23,6 +23,10 @@ export const HEADLINES = {
     up: ['{n} profits beat on loan growth', '{n} raises its dividend', '{n} wins approval for a merger', 'Analysts upgrade {n}'],
     down: ['{n} sets aside cash for bad loans', '{n} faces a fraud probe', '{n} cuts its dividend', 'Trading loss at {n}'],
   },
+  penny: {
+    up: ['{n} soars on a buyout rumor', 'Forum traders pile into {n}', '{n} lands a surprise contract', '{n} short squeeze! Shares rip', '{n} CEO teases "huge news"'],
+    down: ['{n} sells a flood of new shares', '{n} auditor quits', '{n} CEO under investigation', '{n} pump fades; bag holders panic', '{n} misses a loan payment'],
+  },
   coin: {
     up: ['Big exchange lists Blip Coin', 'Influencers pile into Blip Coin', 'Payment app adds Blip Coin'],
     down: ['Blip Coin wallet hack rumor', 'Exchange halts Blip Coin withdrawals', 'Regulators eye Blip Coin'],

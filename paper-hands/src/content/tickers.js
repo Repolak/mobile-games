@@ -9,27 +9,35 @@
  * @property {number} beta    market factor loading
  * @property {number} gamma   sector factor loading
  * @property {number} sigma   idiosyncratic vol per tick
- * @property {number} growth  yearly fair-value growth (log)
+ * @property {number} growth  yearly fair-value growth (log). Penny stocks offset their volatility drag so the average return is about −20%/yr
  * @property {number} bps     base half-spread-ish, basis points of price
  * @property {number} vol     base shares per minute
  * @property {number} earnMult earnings surprise size (0 = no earnings)
  * @property {number} gap     overnight gap multiplier
  * @property {number} unlock  skill level needed to trade it
  * @property {number} earnOff earnings cycle offset, trading days
+ * @property {number} kappa   pull toward fair value, × T.KAPPA
+ * @property {number} perm    share of a news move that sticks (−1 = T.NEWS_PERM)
  */
 
 export const SECTORS = ['tech', 'energy', 'retail', 'pharma', 'finance'];
+/** Penny stocks: tiny, wild, no earnings, news can double or halve them. */
+export const PENNY = 'penny';
 
 /** @param {string} name @param {string} sector @param {number} px @param {Partial<TickerDef>} o @returns {TickerDef} */
 const t = (name, sector, px, o) => ({
   name, sector, px, beta: 1, gamma: 1, sigma: 0.0008, growth: 0.07, bps: 6, vol: 15000,
-  earnMult: 1, gap: 1, unlock: 0, earnOff: 0, ...o,
+  earnMult: 1, gap: 1, unlock: 0, earnOff: 0, kappa: 1, perm: -1, ...o,
 });
 
 /** @type {Record<string, TickerDef>} */
 export const TICKERS = {
   BLIP: t('Blip Coin', 'coin', 320, { beta: 0.6, gamma: 0, sigma: 0.0034, growth: 0, bps: 25, vol: 3000, earnMult: 0, gap: 3, unlock: 6 }),
   BNKR: t('Bankrow Financial', 'finance', 5400, { beta: 1.1, sigma: 0.0007, growth: 0.07, bps: 5, vol: 20000, earnOff: 5 }),
+  FIZZ: t('Fizzle Drinks', 'penny', 180, { beta: 0.8, gamma: 0, sigma: 0.0026, growth: -1.9, bps: 45, vol: 60000, earnMult: 0, gap: 3, unlock: 1, kappa: 0.2, perm: 1 }),
+  GLOW: t('Glowbox Labs', 'penny', 240, { beta: 1, gamma: 0, sigma: 0.0028, growth: -2.1, bps: 40, vol: 50000, earnMult: 0, gap: 3, unlock: 1, kappa: 0.2, perm: 1 }),
+  HYPR: t('Hypertrain Motors', 'penny', 420, { beta: 1.4, gamma: 0, sigma: 0.0024, growth: -1.9, bps: 35, vol: 45000, earnMult: 0, gap: 3, unlock: 1, kappa: 0.2, perm: 1 }),
+  LUNA: t('Lunar Mining Co', 'penny', 90, { beta: 0.9, gamma: 0, sigma: 0.003, growth: -2.0, bps: 60, vol: 80000, earnMult: 0, gap: 3.5, unlock: 1, kappa: 0.2, perm: 1 }),
   BREW: t('Brewhaus Coffee', 'retail', 3800, { beta: 0.8, sigma: 0.0009, growth: 0.08, bps: 8, vol: 12000, earnOff: 11 }),
   CART: t('Cartwheel Stores', 'retail', 9100, { beta: 0.9, sigma: 0.0007, growth: 0.06, bps: 5, vol: 18000, earnOff: 17 }),
   HELX: t('Helix Bio', 'pharma', 2600, { beta: 0.7, sigma: 0.0016, growth: 0.1, bps: 14, vol: 8000, earnMult: 2.5, earnOff: 23 }),
@@ -49,3 +57,9 @@ export const TICKER_IDS = Object.keys(TICKERS).sort();
 
 /** Ids that get company news and earnings. */
 export const STOCK_IDS = TICKER_IDS.filter((id) => SECTORS.includes(TICKERS[id].sector));
+
+/** Penny stock ids. */
+export const PENNY_IDS = TICKER_IDS.filter((id) => TICKERS[id].sector === PENNY);
+
+/** Tickers with weekly options: regular stocks and the index fund. */
+export const OPTION_IDS = TICKER_IDS.filter((id) => SECTORS.includes(TICKERS[id].sector) || id === 'MKT');

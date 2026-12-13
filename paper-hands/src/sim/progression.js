@@ -17,9 +17,9 @@ export const skillLevel = (s) => levelFromXp(s.life.xp);
 /** What each skill level gives. */
 export const UNLOCKS = [
   { lv: 0, text: 'Market and limit orders' },
-  { lv: 1, text: 'Volume bars on the chart' },
+  { lv: 1, text: 'Volume bars, penny stocks' },
   { lv: 2, text: 'Moving average line, stop orders' },
-  { lv: 3, text: 'Part-time job option' },
+  { lv: 3, text: 'Weekly options, part-time job' },
   { lv: 4, text: 'Margin and short selling' },
   { lv: 5, text: 'RSI strength meter' },
   { lv: 6, text: 'Blip Coin' },
@@ -40,6 +40,11 @@ export const MILESTONES = [
   { id: 'quit', label: 'Quit the day job' },
   { id: 'net100k', label: 'Net worth $100,000' },
   { id: 'loft', label: 'Move into a loft' },
+  { id: 'homeowner', label: 'Buy a home' },
+  { id: 'boss', label: 'Own a business' },
+  { id: 'topjob', label: 'Top of your career' },
+  { id: 'married', label: 'Get married' },
+  { id: 'jackpot', label: 'Win $10,000 gambling in a day' },
   { id: 'net1m', label: 'Millionaire' },
 ];
 

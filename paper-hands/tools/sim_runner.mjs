@@ -11,9 +11,11 @@ import { quote, dayChange } from '../src/sim/market.js';
 import { skillLevel } from '../src/sim/progression.js';
 import { rentOf } from '../src/sim/life.js';
 import { eventDef } from '../src/sim/events.js';
-import { STOCK_IDS } from '../src/content/tickers.js';
+import { STOCK_IDS, PENNY_IDS } from '../src/content/tickers.js';
+import { strikes, expiryDay, optQuote } from '../src/sim/options.js';
 import { T } from '../src/sim/tuning.js';
 import { makeRng, rand, pick } from '../src/sim/rng.js';
+import { dateOf } from '../src/sim/clock.js';
 
 /** @typedef {import('../src/sim/state.js').State} State */
 
@@ -22,7 +24,7 @@ const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const [s0, s1] = arg('seeds', '1-20').split('-').map(Number);
 const years = Number(arg('years', '5'));
-const botNames = arg('bots', 'idle,buyhold,random,momentum,yolo').split(',');
+const botNames = arg('bots', 'idle,buyhold,random,momentum,fade,yolo,career,gambler,options,fadeopt,pennydip,pennynews').split(',');
 
 /** @param {State} s @param {string} sym @param {'buy'|'sell'} side @param {number} qty */
 const market = (s, sym, side, qty) => qty > 0 && applyCommand(s, { type: 'order', sym, side, kind: 'market', qty }).ok;
@@ -40,9 +42,110 @@ function sellAll(s, sym) {
   if (q < 0) market(s, sym, 'buy', -q);
 }
 
-/** @type {Record<string, {morning?: (s: State, r: number[]) => void, tick?: (s: State, r: number[]) => void}>} */
+/**
+ * @typedef {{morning?: (s: State, r: number[]) => void, tick?: (s: State, r: number[]) => void,
+ *   evening?: (s: State, r: number[]) => void, act?: (s: State) => string|null}} Bot
+ */
+/** @type {Record<string, Bot>} */
 const BOTS = {
   idle: {},
+  // Life path: school on a loan, switch to tech, save, buy businesses and a home. Never trades.
+  career: {
+    evening: (s) => {
+      const f = s.fin;
+      if (!s.certs.bootcamp && !s.edu.course) applyCommand(s, { type: 'enroll', course: 'bootcamp', loan: true });
+      if (s.certs.bootcamp && !s.certs.degree && !s.edu.course && s.bank > 2500000) applyCommand(s, { type: 'enroll', course: 'degree', loan: false });
+      if (s.certs.bootcamp && s.life.job?.career !== 'tech') applyCommand(s, { type: 'apply', career: 'tech' });
+      if (s.debt > 0) applyCommand(s, { type: 'repay', amt: Math.min(s.debt, s.bank) });
+      const buf = 400000;
+      for (const id of ['vending', 'foodtruck', 'laundromat', 'carwash']) {
+        const b = { vending: 300000, foodtruck: 3000000, laundromat: 12000000, carwash: 30000000 }[id];
+        if (!f.biz.some((x) => x.id === id) && s.bank > b + buf) applyCommand(s, { type: 'biz', act: 'buy', id });
+      }
+      for (const x of f.biz) if (s.bank > 6000000) applyCommand(s, { type: 'biz', act: 'up', id: x.id });
+      if (!f.homes.length && s.bank > 4500000 && f.credit >= 640) {
+        if (applyCommand(s, { type: 'home', act: 'buy', id: 'condo', loan: true }).ok) applyCommand(s, { type: 'home', act: 'live', id: 'condo' });
+      }
+    },
+    act: (s) => (s.edu.course ? 'class' : s.life.job ? 'worklate' : null),
+  },
+  // Studies to skill 3, then every Monday lunch puts 15% of the account into a slightly out-of-the-money weekly call or put.
+  options: {
+    morning: (s) => { if (s.day % 7 === 0) sweep(s); },
+    tick: (s, r) => {
+      if (s.tick !== T.LUNCH_START + 5 || dateOf(s.day).weekday !== 0 || skillLevel(s) < T.OPT_SKILL) return;
+      const sym = pick(r, ['QBIT', 'ZIPP', 'HELX', 'PIXL', 'SUNR']);
+      const kind = rand(r) < 0.6 ? 'call' : 'put';
+      const ks = strikes(s, sym);
+      const strike = kind === 'call' ? ks[3] : ks[1];
+      const exp = expiryDay(s, 0);
+      const ask = optQuote(s, sym, kind, strike, exp).ask;
+      const n = Math.floor((s.cash * 0.15) / Math.max(1, ask));
+      if (n > 0) applyCommand(s, { type: 'opt', act: 'buy', sym, kind, strike, exp, qty: n });
+    },
+  },
+  // Like fade, with options: buys next-Friday calls on the day's worst loser, sells at +80% / −50% or the day before expiry.
+  fadeopt: {
+    morning: (s) => { if (s.day % 7 === 0) sweep(s); },
+    tick: (s) => {
+      if (s.tick !== T.LUNCH_START + 5) return;
+      for (const o of s.opts.slice()) {
+        const v = optQuote(s, o.sym, o.kind, o.strike, o.exp).bid * o.qty;
+        if (v > o.cost * 1.8 || v < o.cost * 0.5 || o.exp - s.day <= 1) applyCommand(s, { type: 'opt', act: 'sell', id: o.id, qty: o.qty });
+      }
+      if (skillLevel(s) < T.OPT_SKILL || s.opts.length) return;
+      const worst = STOCK_IDS.slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
+      if (dayChange(s, worst) > -0.025) return;
+      const strike = strikes(s, worst)[2];
+      const exp = expiryDay(s, 1);
+      const ask = optQuote(s, worst, 'call', strike, exp).ask;
+      const n = Math.floor((s.cash * 0.2) / Math.max(1, ask));
+      if (n > 0) applyCommand(s, { type: 'opt', act: 'buy', sym: worst, kind: 'call', strike, exp, qty: n });
+    },
+  },
+  // Buys a penny stock at lunch after a crash day (−15% or worse), sells at +25% / −30%.
+  pennydip: {
+    morning: (s) => { if (s.day % 7 === 0) sweep(s); },
+    tick: (s) => {
+      if (s.tick !== T.LUNCH_START + 5) return;
+      for (const id of PENNY_IDS) {
+        const q = qtyOf(s, id);
+        if (q > 0 && (s.tickers[id].px > avgCost(s, id) * 1.25 || s.tickers[id].px < avgCost(s, id) * 0.7)) sellAll(s, id);
+      }
+      const worst = PENNY_IDS.slice().sort((a, b) => dayChange(s, a) - dayChange(s, b))[0];
+      if (dayChange(s, worst) < -0.15 && qtyOf(s, worst) === 0 && s.cash > 50000) {
+        market(s, worst, 'buy', Math.floor((s.cash * 0.3) / quote(s, worst).ask));
+      }
+    },
+  },
+  // Skilled penny trader: at lunch, buys a penny stock within 2 minutes of good news, sells at +30% / −15% or the next lunch.
+  pennynews: {
+    morning: (s) => { if (s.day % 7 === 0) sweep(s); },
+    tick: (s) => {
+      if (s.tick < T.LUNCH_START || s.tick >= T.LUNCH_END) return;
+      for (const id of PENNY_IDS) {
+        const p = s.positions[id];
+        if (!p || p.qty <= 0) continue;
+        const a = avgCost(s, id), px = s.tickers[id].px;
+        if (px > a * 1.3 || px < a * 0.85 || (s.tick === T.LUNCH_END - 1 && p.day !== s.day)) sellAll(s, id);
+      }
+      for (const n of s.news) {
+        if (n.vis < s.tick - 2 || n.vis > s.tick || n.day !== s.day || !n.sym || !PENNY_IDS.includes(n.sym) || n.I < 0.06) continue;
+        if (qtyOf(s, n.sym) === 0 && s.cash > 50000) {
+          market(s, n.sym, 'buy', Math.floor((s.cash * 0.3) / quote(s, n.sym).ask));
+          const p = s.positions[n.sym];
+          if (p) /** @type {any} */ (p).day = s.day;
+        }
+      }
+    },
+  },
+  // Works the office job, plays slots every night and bets on sports.
+  gambler: {
+    evening: (s, r) => {
+      if (s.bank > 30000) for (let i = 0; i < 5; i++) applyCommand(s, { type: 'casino', game: 'slots', bet: 2000 });
+      if (s.bank > 30000 && dateOf(s.day).weekday === 2) applyCommand(s, { type: 'bet', game: Math.floor(rand(r) * 5), side: rand(r) < 0.5 ? 0 : 1, amt: 5000 });
+    },
+  },
   buyhold: {
     morning: (s) => { if (s.day % 7 === 0) sweep(s); },
     tick: (s) => {
@@ -108,8 +211,8 @@ const BOTS = {
   },
 };
 
-/** Shared evening life policy for all bots. @param {State} s */
-function evening(s) {
+/** Shared evening life policy for all bots. @param {State} s @param {Bot} b @param {number[]} r */
+function evening(s, b, r) {
   let guard = 0;
   while (s.phase === 'evening' && guard++ < 20) {
     if (s.pendingEvent) {
@@ -124,7 +227,10 @@ function evening(s) {
       applyCommand(s, { type: 'transfer', amt: Math.min(s.cash, s.debt + rentOf(s)), to: 'bank' });
     }
     if (s.debt > 0 && s.bank > rentOf(s) * 2) applyCommand(s, { type: 'repay', amt: s.bank - rentOf(s) * 2 });
-    const id = l.stress > 55 && l.energy >= 15 ? 'gym' : l.energy < 45 ? 'rest' : !l.job && l.energy >= 10 ? 'hunt' : 'study';
+    if (guard <= 2) b.evening?.(s, r);
+    if (!l.job && s.appliedDay !== s.day) applyCommand(s, { type: 'apply', career: 'office' });
+    const own = b.act?.(s);
+    const id = l.stress > 55 && l.energy >= 15 ? 'gym' : l.energy < 45 ? 'rest' : own && l.energy >= 30 ? own : 'study';
     if (!applyCommand(s, { type: 'action', id }).ok) applyCommand(s, { type: 'sleep' });
   }
 }
@@ -139,7 +245,7 @@ function play(bot, seed) {
   while (s.phase !== 'over' && s.day < days) {
     if (s.phase === 'morning') { b.morning?.(s, r); applyCommand(s, { type: 'openMarket' }); }
     while (s.phase === 'market') { b.tick?.(s, r); advanceTick(s); }
-    evening(s);
+    evening(s, b, r);
     if (s.phase === 'summary') applyCommand(s, { type: 'nextDay' });
   }
   const mktRet = Math.pow(s.tickers.MKT.px / mkt0, 1 / years) - 1;

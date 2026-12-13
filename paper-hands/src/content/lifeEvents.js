@@ -11,7 +11,7 @@
 /** @type {LifeEvent[]} */
 export const LIFE_EVENTS = [
   {
-    id: 'car', w: 3, text: 'Your car makes a horrible grinding noise on the way home.',
+    id: 'car', w: 3, when: (s) => !!s.fin.car, text: 'Your car makes a horrible grinding noise on the way home.',
     choices: [{ label: 'Fix it ($450)', fx: { bank: -45000 } }, { label: 'Take the bus for a while', fx: { stress: 8, energy: -10 } }],
   },
   {
@@ -39,7 +39,7 @@ export const LIFE_EVENTS = [
     choices: [{ label: 'Ugh. Fine.', fx: { rentUp: 5, stress: 4 } }],
   },
   {
-    id: 'date', w: 2, text: 'Someone from the gym asks you out.',
+    id: 'date', w: 2, when: (s) => !s.social.partner, text: 'Someone from the gym asks you out.',
     choices: [{ label: 'Go ($60)', fx: { bank: -6000, mood: 14, stress: -8 } }, { label: 'Too busy trading', fx: { mood: -3 } }],
   },
   {
@@ -85,6 +85,34 @@ export const LIFE_EVENTS = [
   {
     id: 'book', w: 2, text: 'A library book on market history catches your eye.',
     choices: [{ label: 'Read it tonight', fx: { xp: 12, energy: -8 } }, { label: 'Maybe later', fx: {} }],
+  },
+  {
+    id: 'itch', w: 4, when: (s) => s.gamble.habit > 40, text: 'Your phone buzzes: "Free $50 casino credit, tonight only!"',
+    choices: [{ label: 'Just a quick visit (−$250)', fx: { bank: -25000, mood: 4, habit: 6 } }, { label: 'Delete the app', fx: { stress: 6, habit: -8 } }],
+  },
+  {
+    id: 'partnerfight', w: 3, when: (s) => !!s.social.partner && s.life.stress > 60, text: 'You snap at your partner after a rough day.',
+    choices: [{ label: 'Apologize with flowers ($50)', fx: { bank: -5000, love: 6 } }, { label: 'Go to bed angry', fx: { love: -10, stress: 4 } }],
+  },
+  {
+    id: 'partnertrip', w: 2, when: (s) => !!s.social.partner, text: 'Your partner wants a weekend trip away.',
+    choices: [{ label: 'Book it ($600)', fx: { bank: -60000, love: 12, mood: 12, stress: -15 } }, { label: 'Maybe next month', fx: { love: -5 } }],
+  },
+  {
+    id: 'breakin', w: 2, when: (s) => s.fin.biz.length > 0, text: 'Someone broke into one of your businesses overnight.',
+    choices: [{ label: 'Fix it fast ($1,200)', fx: { bank: -120000, stress: 4 } }, { label: 'Cheap fix ($400)', fx: { bank: -40000, stress: 8, mood: -4 } }],
+  },
+  {
+    id: 'tenant', w: 2, when: (s) => s.fin.homes.some((h) => h.rented), text: "Your tenant's water heater died.",
+    choices: [{ label: 'Replace it ($900)', fx: { bank: -90000 } }, { label: 'Patch it ($250)', fx: { bank: -25000, stress: 5 } }],
+  },
+  {
+    id: 'reunion', w: 2, when: (s) => s.social.friends < 40, text: 'An old friend messages: "We never see you anymore."',
+    choices: [{ label: 'Make plans ($50)', fx: { bank: -5000, friends: 12, mood: 6 } }, { label: 'Leave it on read', fx: { friends: -6, mood: -3 } }],
+  },
+  {
+    id: 'poker', w: 2, when: (s) => s.social.friends > 50, text: 'Your friends invite you to a poker night.',
+    choices: [{ label: 'Buy in ($100)', fx: { bank: -10000, friends: 8, mood: 8, habit: 2 } }, { label: 'Pass', fx: {} }],
   },
   {
     id: 'raffle', w: 1, text: 'You win the office raffle!',

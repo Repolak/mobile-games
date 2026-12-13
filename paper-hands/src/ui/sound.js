@@ -21,8 +21,36 @@ export function setMuted(m) {
 }
 export const isMuted = () => muted;
 
+/** @type {HTMLLabelElement|null} */
+let hapLabel = null;
+/**
+ * A light tap of the iPhone's haptic engine. Safari has no vibrate API, but toggling a
+ * hidden iOS switch control gives a haptic tick (iOS 18+). Elsewhere it does nothing.
+ */
+export function haptic() {
+  try {
+    if (!hapLabel) {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.setAttribute('switch', '');
+      box.id = 'hap-switch';
+      hapLabel = document.createElement('label');
+      hapLabel.htmlFor = 'hap-switch';
+      const wrap = document.createElement('div');
+      wrap.setAttribute('aria-hidden', 'true');
+      box.tabIndex = -1;
+      wrap.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-10px;top:0';
+      wrap.append(box, hapLabel);
+      document.body.appendChild(wrap);
+    }
+    hapLabel.click();
+  } catch { /* no haptics here */ }
+}
+
 /** @param {'buy'|'sell'|'good'|'bad'|'tap'|'bell'} kind */
 export function blip(kind) {
+  if (kind !== 'tap') haptic();
+  if (kind === 'bad') setTimeout(haptic, 120);
   if (muted || !ac) return;
   const notes = { buy: [660, 880], sell: [520, 390], good: [700, 1050], bad: [300, 200], tap: [500], bell: [880, 1320, 880] }[kind];
   const t0 = ac.currentTime;

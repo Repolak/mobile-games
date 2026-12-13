@@ -1,25 +1,25 @@
 // @ts-check
 /** Market tab: watchlist chips, chart, buy/sell, ticker news. */
-import { TICKERS, TICKER_IDS } from '../../content/tickers.js';
+import { TICKERS, TICKER_IDS, OPTION_IDS } from '../../content/tickers.js';
 import { T } from '../../sim/tuning.js';
 import { dayChange, quote } from '../../sim/market.js';
 import { qtyOf, avgCost, unrealized, buyingPower } from '../../sim/portfolio.js';
 import { access } from '../../sim/life.js';
+import { sneakRisk } from '../../sim/career.js';
 import { blip } from '../sound.js';
 import { has } from '../../sim/progression.js';
-import { earningsIn, visibleNews } from '../../sim/news.js';
-import { tickTime } from '../../sim/clock.js';
+import { earningsIn } from '../../sim/news.js';
 import { drawChart, sparkPath } from '../chart.js';
 import { usd, pct, signed, dir, esc } from '../fmt.js';
 import { onTap, setHtml } from '../dom.js';
 import { openTrade } from '../tradeSheet.js';
-import { newsHint } from './news.js';
+import { openOptions } from '../optSheet.js';
 
 /** @typedef {import('../app.js').Ctx} Ctx */
 
 /** Tickers shown in the watchlist. @param {Ctx} ctx */
 export function watchIds(ctx) {
-  const ids = TICKER_IDS.filter((id) => id !== 'MKT' && (id !== 'BLIP' || has(ctx.S, 6)));
+  const ids = TICKER_IDS.filter((id) => id !== 'MKT' && has(ctx.S, TICKERS[id].unlock));
   return ['MKT', ...ids];
 }
 
@@ -29,7 +29,6 @@ export function marketScreen() {
   /** @type {HTMLElement} */ let tfEl;
   /** @type {HTMLCanvasElement} */ let cv;
   /** @type {HTMLElement} */ let posEl;
-  /** @type {HTMLElement} */ let newsEl;
   /** @type {HTMLElement} */ let buyEl;
   /** @type {HTMLElement} */ let sellEl;
   /** @type {HTMLElement} */ let noteEl;
@@ -45,7 +44,7 @@ export function marketScreen() {
         <div class="chips" id="m-chips"></div>
         <div id="m-head" class="m-head"></div>
         <div class="seg tf" id="m-tf"></div>
-        <canvas id="m-cv" class="chart" aria-label="Price chart"></canvas>
+        <div class="chartbox"><canvas id="m-cv" class="chart" aria-label="Price chart"></canvas></div>
         <div id="m-pos" class="pos"></div>
         <div class="qrow" aria-label="Shares per tap">
           <button data-act="qd" aria-label="Fewer shares">−</button>
@@ -58,14 +57,12 @@ export function marketScreen() {
           <button id="m-sell" data-act="sell" class="btn-sell big"></button>
         </div>
         <div id="m-note" class="note center"></div>
-        <button class="ghost wide" data-act="order">Limit or stop order…</button>
-        <div id="m-news" class="news"></div>`;
+        <div class="mrow"><button class="linkbtn" data-act="order">Limit / stop…</button><button class="linkbtn" id="m-opt" data-act="opts">Options…</button></div>`;
       chips = /** @type {HTMLElement} */ (root.querySelector('#m-chips'));
       head = /** @type {HTMLElement} */ (root.querySelector('#m-head'));
       tfEl = /** @type {HTMLElement} */ (root.querySelector('#m-tf'));
       cv = /** @type {HTMLCanvasElement} */ (root.querySelector('#m-cv'));
       posEl = /** @type {HTMLElement} */ (root.querySelector('#m-pos'));
-      newsEl = /** @type {HTMLElement} */ (root.querySelector('#m-news'));
       buyEl = /** @type {HTMLElement} */ (root.querySelector('#m-buy'));
       sellEl = /** @type {HTMLElement} */ (root.querySelector('#m-sell'));
       noteEl = /** @type {HTMLElement} */ (root.querySelector('#m-note'));
@@ -84,6 +81,11 @@ export function marketScreen() {
         if (a === 'sym') { ctx.ui.sym = v; ctx.saveUi(); lastKey = ''; }
         else if (a === 'tf') { ctx.ui.tf = /** @type {any} */ (v); ctx.saveUi(); lastKey = ''; }
         else if (a === 'order') openTrade(ctx, ctx.ui.sym, 'buy');
+        else if (a === 'opts') {
+          if (!has(ctx.S, T.OPT_SKILL)) ctx.toast(`Options unlock at trading skill ${T.OPT_SKILL}`, 'bad');
+          else if (!OPTION_IDS.includes(ctx.ui.sym)) ctx.toast('No options on this one. Try a regular stock or MKT.', 'bad');
+          else openOptions(ctx, ctx.ui.sym);
+        }
         else if (a === 'qd' || a === 'qu') {
           const step = ctx.S.life.energy < T.TILT_ENERGY ? 2 : 1;
           setQty(ctx.ui.qty + (a === 'qu' ? step : -step));
@@ -113,7 +115,7 @@ export function marketScreen() {
     /** @param {Ctx} ctx */
     update(ctx) {
       const S = ctx.S;
-      if (!TICKERS[ctx.ui.sym] || (ctx.ui.sym === 'BLIP' && !has(S, 6))) ctx.ui.sym = 'MKT';
+      if (!TICKERS[ctx.ui.sym] || !has(S, TICKERS[ctx.ui.sym].unlock)) ctx.ui.sym = 'MKT';
       const sym = ctx.ui.sym;
       const key = `${ctx.rev}|${S.day}|${S.tick}|${S.phase}|${sym}|${ctx.ui.tf}|${crossX}`;
       if (key === lastKey) return;
@@ -149,11 +151,13 @@ export function marketScreen() {
       drawChart(cv, S, sym, ctx.ui.tf, crossX);
 
       const q = qtyOf(S, sym);
+      const nOpt = S.opts.filter((o) => o.sym === sym).reduce((n, o) => n + o.qty, 0);
+      const optTxt = nOpt ? ` <span class="amber small">+${nOpt} option${nOpt > 1 ? 's' : ''}</span>` : '';
       if (q) {
         const u = unrealized(S, sym);
-        setHtml(posEl, `<span>${q > 0 ? 'You own' : 'Short'} <b class="num">${Math.abs(q)}</b> @ <span class="num">${usd(avgCost(S, sym))}</span></span>
+        setHtml(posEl, `<span>${q > 0 ? 'You own' : 'Short'} <b class="num">${Math.abs(q)}</b> @ <span class="num">${usd(avgCost(S, sym))}</span>${optTxt}</span>
           <span class="num ${dir(u)}">${signed(u)}</span>`);
-      } else setHtml(posEl, '<span class="muted">No position</span>');
+      } else setHtml(posEl, `<span class="muted">No position</span>${optTxt}`);
 
       const qn = ctx.ui.qty;
       const qq = quote(S, sym);
@@ -167,16 +171,11 @@ export function marketScreen() {
       sellEl.toggleAttribute('disabled', !live || (q <= 0 && !S.marginOn));
       const note = S.phase === 'morning' ? 'Market opens at 9:30. You can set a limit or stop order now.'
         : S.phase !== 'market' ? 'Market closed.'
-        : ac.mode === 'sneak' ? `At work: each trade has a ${Math.round(T.SNEAK_RISK * 100)}% chance your boss notices.`
+        : ac.mode === 'sneak' ? `At work: each trade has a ${Math.round(sneakRisk(S) * 100)}% chance your boss notices.`
         : ac.mode === 'no' ? ac.why : '';
       setHtml(noteEl, note);
       noteEl.className = `note center ${ac.mode === 'sneak' ? 'warn' : ''}`;
       if (document.activeElement !== qtyIn && qtyIn.value !== String(qn)) qtyIn.value = String(qn);
-
-      const items = visibleNews(S).filter((n) => n.sym === sym || n.sym === null).slice(0, 4);
-      setHtml(newsEl, items.length
-        ? items.map((n) => `<div class="nrow"><span class="ntime">${n.day === S.day ? (n.vis < 0 ? 'Pre' : tickTime(n.tick)) : 'Earlier'}</span><span>${esc(n.text)}${newsHint(S, n)}</span></div>`).join('')
-        : '<div class="muted small">No news for this stock yet.</div>');
     },
   };
 }

@@ -2,7 +2,7 @@
 /** Company news, macro news, earnings and tip shocks. */
 import { T } from './tuning.js';
 import { rand, normal, pick } from './rng.js';
-import { TICKERS, STOCK_IDS } from '../content/tickers.js';
+import { TICKERS, STOCK_IDS, PENNY_IDS } from '../content/tickers.js';
 import { HEADLINES, MACRO, EARN_TEXT } from '../content/headlines.js';
 import { skillLevel } from './progression.js';
 
@@ -31,7 +31,8 @@ function push(s, n) {
 export function companyNews(s, sym, I, text, kind, vis) {
   const k = s.tickers[sym];
   k.pool += I;
-  k.lf += I * T.NEWS_PERM;
+  const perm = TICKERS[sym].perm;
+  k.lf += I * (perm >= 0 ? perm : T.NEWS_PERM);
   push(s, { id: s.nextId++, day: s.day, tick: s.tick, vis, sym, text, I, kind });
 }
 
@@ -60,6 +61,11 @@ export function rollTickNews(s) {
   if (rand(rs) < T.NEWS_PER_DAY / T.MARKET_TICKS) {
     const sym = pick(rs, [...STOCK_IDS, 'BLIP']);
     const I = impact(s, T.NEWS_SIGMA * (sym === 'BLIP' ? 2 : 1), 0.008);
+    companyNews(s, sym, I, headline(s, sym, I > 0), 'news', s.tick + newsDelay(s));
+  }
+  if (PENNY_IDS.length && rand(rs) < T.PENNY_NEWS_PER_DAY / T.MARKET_TICKS) {
+    const sym = pick(rs, PENNY_IDS);
+    const I = impact(s, T.PENNY_NEWS_SIGMA, T.PENNY_NEWS_FLOOR);
     companyNews(s, sym, I, headline(s, sym, I > 0), 'news', s.tick + newsDelay(s));
   }
   if (rand(rs) < T.MACRO_PER_DAY / T.MARKET_TICKS) {

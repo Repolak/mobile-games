@@ -4,8 +4,11 @@ import { T } from './tuning.js';
 import { chance, pick, rand } from './rng.js';
 import { HOUSING, FOOD, ACTIONS } from '../content/life.js';
 import { STOCK_IDS, TICKERS } from '../content/tickers.js';
-import { dateOf, addTradingDays } from './clock.js';
+import { addTradingDays } from './clock.js';
 import { headline } from './news.js';
+import { careerOf, levelOf, sneakRisk, attendClass } from './career.js';
+import { ownHome } from './finance.js';
+import { goOut, dateNight, seeFriends, dateCost } from './people.js';
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {import('../content/life.js').Fx} Fx */
@@ -13,12 +16,18 @@ import { headline } from './news.js';
 /** @param {number} v */
 export const clamp = (v) => Math.max(0, Math.min(100, Math.round(v * 10) / 10));
 
-/** @param {State} s */
-export const housingOf = (s) => HOUSING.find((h) => h.id === s.life.housing) || HOUSING[0];
+/** Where you live: an owned home (no rent) or a rental. @param {State} s */
+export function housingOf(s) {
+  const own = ownHome(s);
+  if (own) return { id: own.id, name: own.name, rent: 0, sleep: own.sleep, calm: own.calm, mood: own.mood };
+  return HOUSING.find((h) => h.id === s.life.housing) || HOUSING[0];
+}
+/** Does your partner live with you (they pay half the rent)? @param {State} s */
+export const sharing = (s) => !!s.social.partner && s.social.partner.stage !== 'dating';
 /** @param {State} s */
 export const foodOf = (s) => FOOD.find((f) => f.id === s.life.food) || FOOD[1];
 /** @param {State} s */
-export const rentOf = (s) => Math.round(housingOf(s).rent * s.life.rentMult);
+export const rentOf = (s) => Math.round((housingOf(s).rent * s.life.rentMult) / (sharing(s) ? 2 : 1));
 
 /** @param {State} s @param {string} t @param {string} text */
 export function msg(s, t, text) {
@@ -51,12 +60,6 @@ export function addIncome(s, amt, label) {
 /** @param {number} c */
 export const fmtUsd = (c) => `$${(c / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
-/** Daily pay for a full work day at the current job level. @param {State} s */
-export function dayPay(s) {
-  const j = s.life.job;
-  return j ? Math.round((T.PAY_MONTHLY[j.level] * 12) / 252) : 0;
-}
-
 /**
  * Can the player trade right now?
  * 'yes' = free to trade, 'sneak' = at work (boss may notice), 'no' = can't.
@@ -72,16 +75,22 @@ export function access(s) {
     case 'sick': return { mode: 'yes', why: 'Home sick (wink)' };
     case 'part':
       return s.tick < T.PART_END ? { mode: 'yes', why: 'Morning off (part-time)' } : { mode: 'sneak', why: 'At work: boss may notice' };
-    default:
+    default: {
+      const c = careerOf(s);
+      if (!c) return { mode: 'yes', why: 'Trading full time' };
+      if (levelOf(s)?.tradeAtWork) return { mode: 'yes', why: 'Trading is your job' };
+      if (c.hours === 'night' || c.hours === 'evening') return { mode: 'yes', why: 'Free until your shift' };
       if (s.tick >= T.LUNCH_START && s.tick < T.LUNCH_END) return { mode: 'yes', why: 'Lunch break' };
-      return { mode: 'sneak', why: 'At work: boss may notice' };
+      return { mode: 'sneak', why: c.hours === 'remote' ? 'Working from home' : 'At work: boss may notice' };
+    }
   }
 }
 
 /** Boss check after a sneaky trade. @param {State} s */
 export function sneakCheck(s) {
   if (access(s).mode !== 'sneak' || !s.life.job) return;
-  if (!chance(s.rng.life, T.SNEAK_RISK)) return;
+  if (!chance(s.rng.life, sneakRisk(s))) return;
+  s.today.notes.push('Caught trading at work');
   warn(s, 'Your boss saw you trading at your desk.');
 }
 
@@ -90,6 +99,7 @@ export function warn(s, why) {
   const j = s.life.job;
   if (!j) return;
   j.warnings++;
+  j.perf = Math.max(0, j.perf - 20);
   if (j.warnings >= T.WARN_LIMIT) {
     addIncome(s, j.accrued, 'Final paycheck');
     s.life.job = null;
@@ -119,6 +129,9 @@ export function applyFx(s, fx, label) {
   if (fx.health) l.health = clamp(l.health + fx.health);
   if (fx.mood) l.mood = clamp(l.mood + fx.mood);
   if (fx.xp) l.xp += fx.xp;
+  if (fx.habit) s.gamble.habit = Math.max(0, Math.min(100, s.gamble.habit + fx.habit));
+  if (fx.love && s.social.partner) s.social.partner.love = clamp(s.social.partner.love + fx.love);
+  if (fx.friends) s.social.friends = clamp(s.social.friends + fx.friends);
   if (fx.rentUp) l.rentMult = Math.round(l.rentMult * (1 + fx.rentUp / 100) * 1000) / 1000;
 }
 
@@ -152,45 +165,30 @@ export function doAction(s, id) {
   if (s.phase !== 'evening') return 'Only in the evening';
   if (s.pendingEvent) return 'Answer the event first';
   if (s.slots <= 0) return 'No time left today';
-  if (a.noJob && s.life.job) return 'You already have a job';
+  const why = needWhy(s, a.need);
+  if (why) return why;
   if (a.energy > s.life.energy) return 'Too tired';
-  if (a.cost && a.cost > s.bank) return 'Not enough money in the bank';
+  const cost = id === 'date' ? dateCost(s) : a.cost || 0;
+  if (cost > s.bank) return 'Not enough money in the bank';
   s.slots--;
   s.life.energy = clamp(s.life.energy - a.energy);
-  if (a.cost) payBill(s, a.cost, a.name);
+  if (cost) payBill(s, cost, a.name);
   const fx = { ...a.fx };
   if (id === 'study' && s.life.upgrades.course) fx.xp = Math.round((fx.xp || 0) * 1.5);
   applyFx(s, fx, a.name);
-  if (id === 'hunt') {
-    if (chance(s.rng.life, T.HUNT_CHANCE)) {
-      s.life.job = { level: 0, warnings: 0, sickUsed: 0, sickYear: dateOf(s.day).year, worked: 0, accrued: 0 };
-      msg(s, 'good', `Hired! You start Monday as ${T.JOB_TITLES[0]}.`);
-    } else {
-      msg(s, 'info', 'No luck with the job hunt today.');
-    }
-  }
+  if (id === 'class') attendClass(s);
+  else if (id === 'worklate' && s.life.job) s.life.job.perf = Math.min(150, s.life.job.perf + 5);
+  else if (id === 'social') seeFriends(s);
+  else if (id === 'goout') goOut(s);
+  else if (id === 'date') dateNight(s);
   return null;
 }
 
-/** End-of-session effects: work energy/stress, pay accrual, trading mood. @param {State} s */
-export function afterMarket(s) {
-  const l = s.life;
-  const j = l.job;
-  const sched = s.schedule;
-  if (sched === 'work' && j) {
-    j.accrued += dayPay(s); j.worked++;
-    l.energy = clamp(l.energy - T.WORK_ENERGY); l.stress = clamp(l.stress + T.WORK_STRESS);
-  } else if (sched === 'part' && j) {
-    j.accrued += Math.round(dayPay(s) / 2); j.worked++;
-    l.energy = clamp(l.energy - T.PART_ENERGY); l.stress = clamp(l.stress + T.PART_STRESS);
-  } else if (sched !== 'hospital') {
-    l.energy = clamp(l.energy - T.HOME_ENERGY);
-  }
-  if (j && j.worked > 0 && j.worked % T.RAISE_DAYS === 0 && j.level < T.PAY_MONTHLY.length - 1) {
-    if (j.warnings < 2) {
-      j.level++; j.warnings = 0;
-      msg(s, 'good', `Promoted to ${T.JOB_TITLES[j.level]}!`);
-      s.today.notes.push(`Promoted to ${T.JOB_TITLES[j.level]}`);
-    }
-  }
+/** Why an action with this need can't be done now, or ''. @param {State} s @param {string} [need] */
+export function needWhy(s, need) {
+  if (need === 'job' && !s.life.job) return 'You need a job';
+  if (need === 'course' && !s.edu.course) return 'Enroll in a course first (City tab)';
+  if (need === 'single' && s.social.partner) return 'You are seeing someone';
+  if (need === 'partner' && !s.social.partner) return 'You are single';
+  return '';
 }

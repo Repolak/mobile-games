@@ -9,6 +9,11 @@ import { skillLevel } from './progression.js';
 import { access, sneakCheck, doAction, msg, payBill, addIncome, housingOf, fmtUsd } from './life.js';
 import { chooseEvent } from './events.js';
 import { openMarket, sleep, nextDay } from './day.js';
+import { careerOf, applyJob, enroll } from './career.js';
+import * as F from './finance.js';
+import { playCasino, blackjack, placeBet } from './gamble.js';
+import { partnerAct } from './people.js';
+import { buyOption, sellOption } from './options.js';
 
 /** @typedef {import('./state.js').State} State */
 
@@ -22,7 +27,18 @@ import { openMarket, sleep, nextDay } from './day.js';
  *  | {type:'event', choice:number}
  *  | {type:'sleep'} | {type:'nextDay'}
  *  | {type:'food', id:string} | {type:'move', id:string} | {type:'upgrade', id:string}
- *  | {type:'repay', amt:number} | {type:'quit'} | {type:'margin', on:boolean}} Command
+ *  | {type:'repay', amt:number} | {type:'quit'} | {type:'margin', on:boolean}
+ *  | {type:'apply', career:string} | {type:'enroll', course:string, loan:boolean}
+ *  | {type:'savings', amt:number} | {type:'loan', amt:number} | {type:'loanPay', id:number, amt:number}
+ *  | {type:'car', act:'buy'|'sell', id?:string, loan?:boolean}
+ *  | {type:'home', act:'buy'|'sell'|'live'|'rent'|'unrent', id:string, loan?:boolean}
+ *  | {type:'biz', act:'buy'|'up'|'sell', id:string}
+ *  | {type:'casino', game:'slots'|'roulette'|'scratch', bet:number, pick?:string}
+ *  | {type:'bj', act:'deal'|'hit'|'stand'|'double', bet?:number}
+ *  | {type:'bet', game:number, side:number, amt:number}
+ *  | {type:'partner', act:'movein'|'propose'|'breakup', big?:boolean}
+ *  | {type:'opt', act:'buy', sym:string, kind:'call'|'put', strike:number, exp:number, qty:number}
+ *  | {type:'opt', act:'sell', id:number, qty:number}} Command
  */
 
 /** @param {unknown} n */
@@ -47,7 +63,9 @@ function run(s, c) {
     case 'schedule': {
       if (s.phase !== 'morning') return 'Pick your day in the morning';
       if (s.schedule === 'hospital') return "You're in hospital";
-      const ok = l.job ? ['work', 'sick', ...(skillLevel(s) >= 3 ? ['part'] : [])] : ['trader'];
+      const c0 = careerOf(s);
+      const dayJob = !!c0 && (c0.hours === 'day' || c0.hours === 'remote');
+      const ok = l.job ? ['work', 'sick', ...(dayJob && skillLevel(s) >= 3 ? ['part'] : [])] : ['trader'];
       if (!ok.includes(c.value)) return 'Not an option today';
       s.schedule = /** @type {State['schedule']} */ (c.value);
       return null;
@@ -112,13 +130,14 @@ function run(s, c) {
     case 'move': {
       const h = HOUSING.find((x) => x.id === c.id);
       if (!h) return 'Unknown home';
-      if (h.id === l.housing) return 'You already live here';
+      if (h.id === l.housing && !s.fin.home) return 'You already live here';
       const up = h.rent > housingOf(s).rent;
       const fee = up ? h.rent : Math.round(h.rent / 2);
       if (fee > s.bank) return `Moving costs ${fmtUsd(fee)} (deposit). Not enough in the bank.`;
       payBill(s, fee, `Moving to ${h.name}`);
       l.housing = h.id;
       l.rentMult = 1;
+      s.fin.home = null;
       msg(s, 'good', `You moved into a ${h.name.toLowerCase()}.`);
       return null;
     }
@@ -160,6 +179,41 @@ function run(s, c) {
         s.marginOn = false;
       }
       return null;
+    }
+    case 'apply': return applyJob(s, c.career);
+    case 'enroll': return enroll(s, c.course, !!c.loan);
+    case 'savings': return F.moveSavings(s, c.amt);
+    case 'loan': {
+      if (!isPosInt(c.amt)) return 'Enter an amount';
+      const rate = F.loanRate(s, 'personal');
+      if (rate === null) return 'Loan denied: credit score too low';
+      if (c.amt > F.personalLimit(s)) return `The bank will lend you at most ${fmtUsd(F.personalLimit(s))}`;
+      F.addLoan(s, 'personal', 'Personal loan', c.amt, 36, rate, null);
+      s.bank += c.amt;
+      msg(s, 'info', `Loan approved: ${fmtUsd(c.amt)} at ${(rate * 100).toFixed(1)}%.`);
+      return null;
+    }
+    case 'loanPay': return isPosInt(c.amt) ? F.payLoan(s, c.id, c.amt) : 'Enter an amount';
+    case 'car': return c.act === 'buy' ? F.buyCar(s, c.id || '', !!c.loan) : F.sellCar(s);
+    case 'home':
+      if (c.act === 'buy') return F.buyHome(s, c.id, !!c.loan);
+      if (c.act === 'sell') return F.sellHome(s, c.id);
+      if (c.act === 'live') return F.liveIn(s, c.id);
+      return F.rentOut(s, c.id, c.act === 'rent');
+    case 'biz':
+      if (c.act === 'buy') return F.buyBiz(s, c.id);
+      if (c.act === 'up') return F.upBiz(s, c.id);
+      return F.sellBiz(s, c.id);
+    case 'casino': return playCasino(s, c.game, c.bet, c.pick);
+    case 'bj': return blackjack(s, c.act, c.bet);
+    case 'bet': return placeBet(s, c.game, c.side, c.amt);
+    case 'partner': return partnerAct(s, c.act, c.big);
+    case 'opt': {
+      const a = access(s);
+      if (a.mode === 'no') return a.why;
+      const e = c.act === 'buy' ? buyOption(s, c.sym, c.kind, c.strike, c.exp, c.qty) : sellOption(s, c.id, c.qty);
+      if (!e) sneakCheck(s);
+      return e;
     }
     default:
       return 'Unknown command';

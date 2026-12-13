@@ -28,14 +28,23 @@ export const UPGRADES = [
  * @property {number} [health] @property {number} [mood] @property {number} [xp]
  * @property {number} [tip] chance a tip comes true (schedules a price jump)
  * @property {number} [rentUp] percent rent increase
+ * @property {number} [habit] gambling habit change
+ * @property {number} [love] partner love change
+ * @property {number} [friends] friendship change
  */
 
-/** @type {{id:string, name:string, desc:string, energy:number, cost?:number, noJob?:boolean, fx:Fx}[]} */
+/**
+ * Evening actions. need: 'job' (has a job), 'course' (enrolled), 'single', 'partner'.
+ * @type {{id:string, name:string, desc:string, energy:number, cost?:number, need?:string, fx:Fx}[]}
+ */
 export const ACTIONS = [
   { id: 'study', name: 'Study charts', desc: '+6 skill XP', energy: 15, fx: { xp: 6, stress: 2 } },
+  { id: 'class', name: 'Go to class', desc: 'Work toward your certificate', energy: 15, need: 'course', fx: { stress: 3 } },
+  { id: 'worklate', name: 'Work late', desc: 'Impress the boss (promotions)', energy: 20, need: 'job', fx: { stress: 5 } },
   { id: 'gym', name: 'Gym', desc: '+Health, −stress', energy: 15, fx: { health: 4, stress: -8, mood: 2 } },
   { id: 'rest', name: 'Rest', desc: '+Energy, −stress', energy: 0, fx: { energy: 20, stress: -5 } },
-  { id: 'social', name: 'See friends', desc: '+Mood, −stress · $40', energy: 10, cost: 4000, fx: { mood: 12, stress: -10 } },
+  { id: 'social', name: 'See friends', desc: '+Friends, +mood · $40', energy: 10, cost: 4000, fx: { mood: 10, stress: -10 } },
+  { id: 'goout', name: 'Go out', desc: 'Maybe meet someone · $60', energy: 12, cost: 6000, need: 'single', fx: { mood: 6, stress: -5 } },
+  { id: 'date', name: 'Date night', desc: '+Love, +mood', energy: 10, need: 'partner', fx: { mood: 8, stress: -8 } },
   { id: 'gig', name: 'Delivery gig', desc: '+$60 · tiring', energy: 20, fx: { bank: 6000, stress: 3 } },
-  { id: 'hunt', name: 'Job hunt', desc: '30% chance to get hired', energy: 10, noJob: true, fx: { stress: 2 } },
 ];

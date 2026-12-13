@@ -1,6 +1,7 @@
 // @ts-check
 /** Bottom sheet for placing orders. */
 import { T } from '../sim/tuning.js';
+import { sneakRisk } from '../sim/career.js';
 import { TICKERS } from '../content/tickers.js';
 import { quote } from '../sim/market.js';
 import { buyingPower, qtyOf } from '../sim/portfolio.js';
@@ -161,7 +162,7 @@ export function updateTrade(ctx) {
   else if (sh.kind === 'market' && S.phase !== 'market') { warn = 'Market is closed. Use a limit or stop order.'; block = true; }
   else if (a.mode === 'sneak') {
     const w = S.life.job ? S.life.job.warnings : 0;
-    warn = `At work: ${Math.round(T.SNEAK_RISK * 100)}% chance your boss notices. Warnings: ${w} of ${T.WARN_LIMIT - 1}.`;
+    warn = `At work: ${Math.round(sneakRisk(S) * 100)}% chance your boss notices. Warnings: ${w} of ${T.WARN_LIMIT - 1}.`;
   } else if (sh.kind !== 'market') warn = 'Good for today only. Fills even while you are at work.';
   const wEl = $('sh-warn');
   setText(wEl, warn);

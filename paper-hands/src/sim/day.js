@@ -5,12 +5,17 @@ import { dateOf, isTradingDay } from './clock.js';
 import { regimeStep, openDay, marketTick, closeDay } from './market.js';
 import { overnightNews, rollTickNews } from './news.js';
 import { checkOrders, cancelAll, marginCheck, chargeFinancing } from './orders.js';
+import { expireOptions } from './options.js';
 import { equity, netWorth, pendingTransfers } from './portfolio.js';
 import { rollEvent } from './events.js';
 import { MILESTONES } from './progression.js';
 import {
-  clamp, msg, payBill, addIncome, rentOf, housingOf, foodOf, defaultSchedule, warn, afterMarket, fmtUsd,
+  clamp, msg, payBill, rentOf, housingOf, foodOf, defaultSchedule, warn, fmtUsd,
 } from './life.js';
+import { afterWork, payday, eveningSlots, careerOf } from './career.js';
+import { monthly, creditAdd } from './finance.js';
+import { playWeek, habitDecay } from './gamble.js';
+import { nightly, monthlyPartner } from './people.js';
 
 /** @typedef {import('./state.js').State} State */
 
@@ -51,31 +56,33 @@ export function beginDay(s) {
   for (const t of s.transfers) { if (t.to === 'bank') s.bank += t.amt; else s.cash += t.amt; }
   s.transfers = [];
   s.today = {
-    startNet: netWorth(s), eq0: equity(s), xferOut: 0, pnl: 0, bills: [], income: [], trades: 0, realized: 0,
+    startNet: netWorth(s), eq0: equity(s), xferOut: 0, pnl: 0, bills: [], income: [], trades: 0, realized: 0, gamble: 0,
     stats0: statSnap(s), notes: [],
   };
   l.tradeXpToday = 0;
 
   const j = l.job;
   if (j && j.sickYear !== d.year) { j.sickYear = d.year; j.sickUsed = 0; }
-  if (j && d.weekday === 5 && Math.floor(s.day / 7) % 2 === 1 && j.accrued > 0) {
-    addIncome(s, j.accrued, 'Paycheck');
-    j.accrued = 0;
-  }
+  if (j && d.weekday === 5 && Math.floor(s.day / 7) % 2 === 1) payday(s);
+  if (d.weekday === 5) playWeek(s);
 
   if (d.dom === 1) {
     const rent = rentOf(s);
-    if (s.bank >= rent) {
+    if (rent <= 0) l.missedRent = 0;
+    else if (s.bank >= rent) {
       payBill(s, rent, 'Rent');
       l.missedRent = 0;
     } else {
       l.missedRent++;
       l.stress = clamp(l.stress + 15);
+      creditAdd(s, -60);
       msg(s, 'bad', `Missed rent (${fmtUsd(rent)})! Miss ${T.EVICT_MISSES} in a row and you're evicted.`);
       s.today.notes.push('Missed rent');
       if (l.missedRent >= T.EVICT_MISSES) { endRun(s, 'evicted'); return; }
     }
     payBill(s, T.UTILITIES, 'Phone and utilities');
+    monthly(s);
+    monthlyPartner(s);
     if (s.debt > 0) {
       const interest = Math.round(s.debt * T.DEBT_RATE);
       s.debt += interest;
@@ -86,8 +93,8 @@ export function beginDay(s) {
     const gains = s.realized[String(d.year - 1)] || 0;
     if (gains > 0) payBill(s, Math.round(gains * T.TAX_RATE), `Tax on year ${d.year - 1} trading gains`);
   }
-  if (s.debt > T.BANKRUPT_DEBT && s.bank + equity(s) + pendingTransfers(s) < s.debt) { endRun(s, 'bankrupt'); return; }
-  if (s.debt > 0 && d.weekday === 0) msg(s, 'bad', `You owe ${fmtUsd(s.debt)} on your credit card (2% a month). Pay it on the Life tab.`);
+  if (s.debt > T.BANKRUPT_DEBT && s.bank + s.fin.savings + equity(s) + pendingTransfers(s) < s.debt) { endRun(s, 'bankrupt'); return; }
+  if (s.debt > 0 && d.weekday === 0) msg(s, 'bad', `You owe ${fmtUsd(s.debt)} on your credit card (2% a month). Pay it on the Money tab.`);
   if (l.upgrades.coffee) l.energy = clamp(l.energy + 8);
 
   if (isTradingDay(s.day)) {
@@ -108,7 +115,7 @@ export function beginDay(s) {
 function startEvening(s, weekend) {
   s.phase = 'evening';
   const sick = s.life.hospital > 0;
-  s.slots = sick ? 0 : weekend ? T.WEEKEND_SLOTS : T.WEEKDAY_SLOTS;
+  s.slots = sick ? 0 : eveningSlots(s, weekend);
   if (sick) s.pendingEvent = null;
   else rollEvent(s, weekend);
 }
@@ -138,9 +145,10 @@ export function advanceTick(s) {
 /** @param {State} s */
 function closeMarket(s) {
   cancelAll(s, 'at the close');
+  expireOptions(s);
   closeDay(s);
   chargeFinancing(s);
-  afterMarket(s);
+  afterWork(s);
   const l = s.life;
   const pnl = equity(s) - s.today.eq0 + s.today.xferOut;
   s.today.pnl = pnl;
@@ -183,6 +191,8 @@ export function sleep(s) {
   if (l.mood < 20) l.stress = clamp(l.stress + 3);
   l.mood = clamp(l.mood + (h.mood - l.mood) * T.MOOD_DRIFT - (l.stress > 70 ? 3 : 0));
   if (l.hospital > 0 && !s.today.notes.includes('Burned out')) l.hospital--;
+  nightly(s);
+  habitDecay(s);
 
   const net = netWorth(s);
   s.history.push(net);
@@ -213,7 +223,13 @@ function checkMilestones(s, net) {
   if (net >= 100000000) hit('net1m');
   if (s.day === 364 && net > T.START_BANK + T.START_BROKER) hit('year1');
   if (s.life.quit) hit('quit');
-  if (s.life.housing === 'loft' || s.life.housing === 'house') hit('loft');
+  if (s.life.housing === 'loft' || s.life.housing === 'house' || s.fin.home) hit('loft');
+  if (s.fin.homes.length) hit('homeowner');
+  if (s.social.partner?.stage === 'married') hit('married');
+  if (s.fin.biz.length) hit('boss');
+  const c = careerOf(s);
+  if (c && s.life.job && s.life.job.level === c.levels.length - 1) hit('topjob');
+  if (s.today.gamble >= 1000000) hit('jackpot');
 }
 
 /** Summary → next day. @param {State} s */

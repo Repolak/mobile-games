@@ -13,22 +13,38 @@ Web games that run in Safari on iPhone (Share → Add to Home Screen). No App St
 - The sim (`src/sim/`) is pure: no DOM, no `Date.now()`, no `Math.random()`. It changes only through `applyCommand` (plus clock ticks). Seeded RNG streams live in the save.
 - Money is int cents. Time is int ticks (1 tick = 1 game minute, market = 390 ticks). Iterate tickers in sorted-id order.
 - Saves: JSON in localStorage with a `schema` number. Add a migration in `state.js` when the shape changes.
-- Content (tickers, headlines, events, housing) lives in `src/content/`. Balance constants live in `src/sim/tuning.js`.
+- Content (tickers, headlines, events, housing, careers, assets, teams) lives in `src/content/`. Balance constants live in `src/sim/tuning.js`.
 - Before reporting done: `node --test tests/*.test.js` passes.
-- Balance changes: run `node tools/sim_runner.mjs --seeds 1-20 --years 5 --bots idle,buyhold,random,momentum,fade,yolo` (~3 min).
+- Balance changes: run `node tools/sim_runner.mjs --seeds 1-20 --years 5 --years 5` (all 10 bots, ~6 min).
 
-## paper-hands balance baseline (2026-12-13, 20 seeds × 5 years)
+## paper-hands balance baseline (2026-12-13, schema 3, 20 seeds × 5 years)
 
-| Bot | Median net worth | Bust |
-|---|---|---|
-| idle (works, never trades) | $61k | 0% |
-| buyhold (index fund) | $77k | 0% |
-| random | $115k | 0% |
-| momentum (chases gainers) | $39k | 0% |
-| fade (buys dips) | $261k | 0% |
-| yolo (all-in small caps) | $7k | 25% |
+| Bot | Median net worth | p90 | Bust |
+|---|---|---|---|
+| idle (office job, never trades) | $32k | $48k | 0% |
+| buyhold (index fund) | $43k | $72k | 0% |
+| random | $55k | $90k | 0% |
+| momentum (chases gainers) | $14k | $44k | 0% |
+| fade (buys dips) | $249k | $421k | 0% |
+| yolo (all-in small caps) | $3k | $11k | 10% |
+| career (school, tech job, businesses, no trading) | $323k | $344k | 0% |
+| gambler (slots nightly) | $3k | $17k | 40% |
+| options (random weekly calls/puts) | $9k | $59k | 0% |
+| fadeopt (calls on dips) | $9k | $877k | 0% |
+| pennydip (buys penny crashes) | $18k | $29k | 0% |
+| pennynews (buys penny stocks within 2 min of good news) | $187k | $380k | 0% |
 
+Careers give steady wealth; skilled trading has the higher ceiling. Owner choice (2026-12-13): never nerf jobs to balance; give trading bigger swings instead (no income tax).
 Index fund: ~9% a year. Intraday mean reversion is the edge a skilled player can find; chasing pumps loses.
+
+## Life systems (schema 2, 2026-12-13)
+
+- Careers (`content/careers.js`, `sim/career.js`): 6 paths. Hours decide trading access: day (lunch only), remote (low boss risk), night/evening shifts (trade all day, 1 evening slot). Promotions need performance, 80 work days, and school certificates.
+- Money (`sim/finance.js`): savings 4%, credit score 300-850, personal/auto/student loans and mortgages, cars, 3 properties (live in or rent out), 4 businesses.
+- Gambling (`sim/gamble.js`): slots, roulette, blackjack, scratch cards (evening, 1 slot per night), weekly sportsbook (settles Saturday). Habit meter.
+- People (`sim/people.js`): friends, dating, partner with a trait, move in (half rent), marriage (household income), breakup/divorce.
+- Big swings (schema 3): 4 penny stocks (skill 1, ~8% daily moves, 1-for-10 reverse split under 25¢) and weekly options (skill 3, Black-Scholes in `sim/options.js`, expire Fridays at the close, cash-settled).
+- Owner choice: life is half the game. Careers and businesses can make you rich without trading.
 
 ## Testing locally
 

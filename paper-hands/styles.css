@@ -37,7 +37,7 @@ em { font-style: normal; }
 #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: 600px; margin: 0 auto; position: relative; }
 
 /* HUD */
-#hud { padding: calc(var(--st) + 8px) 14px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#hud { padding: calc(var(--st) + 14px) 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .hud-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--mute); }
 .hud-row + .hud-row { margin-top: 4px; }
 .hud-net b { font-size: 21px; color: var(--ink); letter-spacing: -0.01em; }
@@ -102,6 +102,12 @@ button.on { background: #2a3a61; color: #fff; }
 .tf { margin: 6px 0 4px; }
 .tf button { min-height: 32px; font-size: 13px; }
 .chart { width: 100%; height: 28vh; min-height: 190px; max-height: 340px; display: block; touch-action: pan-y; background: #0c1324; border-radius: 12px; }
+/* Market tab fills the screen: the chart takes whatever room is left, so Buy/Sell never hide. */
+#screen.fit { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 8px; }
+#screen.fit > * { flex: none; }
+#screen.fit > .chartbox { flex: 1 1 auto; min-height: 120px; position: relative; }
+.chartbox .chart { position: absolute; inset: 0; height: 100%; min-height: 0; max-height: none; }
+.linkbtn { background: transparent; color: var(--blue); min-height: 36px; font-size: 14px; margin-top: 4px; }
 .pos { display: flex; justify-content: space-between; padding: 6px 2px; font-size: 14px; }
 .tradebar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .news { display: grid; gap: 2px; margin-top: 12px; }
@@ -151,7 +157,7 @@ details summary { cursor: pointer; padding: 6px 0; }
 #phasebar .pb-txt { flex: 1; font-size: 14px; color: var(--mute); }
 #phasebar .grow { flex: 1; }
 #phasebar button { min-width: 52px; }
-#tabs { display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: var(--sb); background: var(--panel); border-top: 1px solid var(--line); }
+#tabs { display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: var(--sb); background: var(--panel); border-top: 1px solid var(--line); }
 .tab { background: transparent; border-radius: 0; height: 56px; display: grid; place-items: center; align-content: center; gap: 2px; color: var(--mute); font-size: 11px; }
 .tab svg { width: 22px; height: 22px; }
 .tab.on { color: var(--ink); background: transparent; }
@@ -165,7 +171,7 @@ details summary { cursor: pointer; padding: 6px 0; }
 .toast.out { opacity: 0; transform: translateY(-6px); }
 
 /* Sheet */
-#sheet { position: fixed; inset: 0; z-index: 40; }
+#sheet, #osheet { position: fixed; inset: 0; z-index: 40; }
 .sheet-bg { position: absolute; inset: 0; background: rgba(3,6,14,.6); }
 .sheet-panel { position: absolute; left: 0; right: 0; bottom: 0; max-width: 600px; margin: 0 auto; background: var(--panel); border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 14px 14px calc(var(--sb) + 14px); max-height: 92vh; overflow-y: auto; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; }
@@ -210,3 +216,78 @@ details summary { cursor: pointer; padding: 6px 0; }
 .tradebar .big { display: grid; place-items: center; align-content: center; gap: 0; min-height: 60px; line-height: 1.15; }
 .tradebar small { font-size: 12px; font-weight: 600; opacity: .8; }
 .note.center { text-align: center; margin: 6px 0 0; }
+
+/* City and Money tabs */
+.subtabs { position: sticky; top: -12px; z-index: 2; background: var(--bg); padding: 6px 0; margin: 0 0 4px; }
+.subtabs > button { min-height: 38px; font-size: 13px; padding: 0 4px; }
+.subtabs > button.on { background: var(--blue); color: #06122e; }
+.jobcard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+.jobcard p { margin: 0; }
+.jobcard > button { justify-self: start; min-height: 38px; padding: 0 16px; }
+.jobcard .seg { margin: 4px 0 0; }
+.amber { color: var(--amber); }
+.result { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--panel2); font-size: 20px; margin: 8px 0; }
+.result.up { background: rgba(38,208,124,.14); }
+.result.down { background: rgba(255,90,95,.12); }
+.result b { font-size: 22px; }
+.cardsrow { display: flex; align-items: center; gap: 6px; margin: 8px 0; min-height: 52px; }
+.cardsrow > span:first-child { width: 72px; }
+.cardx { display: inline-grid; place-items: center; width: 36px; height: 50px; border-radius: 6px; background: #f2f4f8; color: #111; font-weight: 700; font-size: 18px; }
+.cardx.back { background: var(--blue); color: #fff; }
+button.red { background: #b3262d; color: #fff; }
+button.blk { background: #1d2333; color: #fff; border: 1px solid var(--line); }
+button.grn { background: #157a47; color: #fff; }
+
+/* ---------- iPhone polish ---------- */
+body { touch-action: manipulation; -webkit-touch-callout: none; }
+button { transition: transform .08s ease, filter .08s ease, background-color .15s; }
+button:not(:disabled):active { transform: scale(.96); filter: brightness(1.25); }
+.tab:not(:disabled):active, .chip:not(:disabled):active { transform: scale(.92); }
+
+/* Grouped cards, iOS style: soft fills instead of outlines */
+.panel, .card, .jobcard, .lrow { border-color: transparent; }
+.panel { border-radius: 16px; padding: 14px; }
+h3 { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; margin: 20px 4px 8px; }
+
+/* Tab bar: active pill behind the icon */
+#tabs { background: rgba(17,26,47,.96); }
+.tab { position: relative; height: 54px; font-weight: 500; }
+.tab svg { width: 24px; height: 24px; padding: 2px; }
+.tab.on svg { background: rgba(107,155,255,.16); border-radius: 10px; width: 44px; padding: 2px 12px; }
+.tab.on span { color: var(--ink); font-weight: 700; }
+
+/* Phase bar: compact */
+#phasebar { padding: 6px 12px; gap: 6px; }
+#phasebar button { min-height: 42px; }
+
+/* Bottom sheets slide up, with a grabber */
+.grabber { width: 40px; height: 5px; border-radius: 3px; background: #3a4870; margin: -6px auto 12px; }
+.modal-card, .sheet-panel { animation: sheet-up .22s cubic-bezier(.2,.8,.2,1); box-shadow: 0 -10px 40px rgba(0,0,0,.45); }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+.modal-card h2 { font-size: 24px; }
+.choices .opt { min-height: 60px; border-radius: 14px; }
+
+/* Toasts: iOS notification look, just under the status bar */
+#toasts { top: calc(var(--st) + 8px); z-index: 60; }
+.toast { background: rgba(29,41,71,.97); border-radius: 16px; padding: 12px 14px; font-weight: 500; }
+
+/* Upcoming strip */
+.upcoming { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 4px; padding: 2px 16px 6px; scrollbar-width: none; }
+.upcoming::-webkit-scrollbar { display: none; }
+.upcoming span { flex: none; background: var(--panel2); border-radius: 99px; padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+.upcoming span.due { background: rgba(245,184,61,.16); color: var(--amber); }
+.upcoming span.good { background: rgba(38,208,124,.14); color: var(--up); }
+
+#screen { padding: 12px 16px 24px; }
+@media (prefers-reduced-motion: reduce) { .modal-card, .sheet-panel { animation: none; } button { transition: none; } }
+
+/* Options */
+.olist { display: grid; gap: 6px; margin: 8px 0; }
+.orow { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel2); border-radius: 12px; padding: 8px 10px; }
+.orow > div { display: grid; gap: 2px; }
+.orow.itm { box-shadow: inset 3px 0 0 var(--amber); }
+.orow > button { min-width: 92px; font-weight: 700; line-height: 1.15; }
+.seg.mini { margin: 0; gap: 4px; }
+.seg.mini > button { min-height: 34px; min-width: 44px; font-size: 13px; }
+.mrow { display: flex; justify-content: center; gap: 8px; }
+.mrow .linkbtn { flex: 1; }

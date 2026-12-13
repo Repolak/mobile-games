@@ -2,6 +2,8 @@
 /** Positions, equity, buying power, margin math. All money in int cents. */
 import { T } from './tuning.js';
 import { TICKER_IDS } from '../content/tickers.js';
+import { assetValue, loanTotal } from './finance.js';
+import { optionsValue } from './options.js';
 
 /** @typedef {import('./state.js').State} State */
 /** @typedef {{qty:number, cost:number}} Position */
@@ -51,13 +53,13 @@ export function shortMV(s) {
 }
 
 /** Broker account value. @param {State} s */
-export const equity = (s) => s.cash + longMV(s) - shortMV(s);
+export const equity = (s) => s.cash + longMV(s) - shortMV(s) + optionsValue(s);
 
 /** @param {State} s */
 export const pendingTransfers = (s) => s.transfers.reduce((a, t) => a + t.amt, 0);
 
 /** Everything you own minus what you owe. @param {State} s */
-export const netWorth = (s) => s.bank + equity(s) + pendingTransfers(s) - s.debt;
+export const netWorth = (s) => s.bank + equity(s) + pendingTransfers(s) - s.debt + assetValue(s) - loanTotal(s);
 
 /** @param {State} s */
 export const gross = (s) => longMV(s) + shortMV(s);
